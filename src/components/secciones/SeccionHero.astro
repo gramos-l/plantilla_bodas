@@ -1,0 +1,48 @@
+---
+import FondoSeccion from "../FondoSeccion.astro";
+import { getTexts } from "../../lib/texts";
+import { getSlot } from "../../lib/sectionMedia";
+import { getLayout } from "../../lib/pageLayout";
+
+
+const t = await getTexts(Astro.locals);
+const { settings, image } = await getSlot(Astro.locals, "inicio");
+// Los enlaces de Inicio siguen la estructura: «Confirmar» solo si esa sección
+// se ve, y «Descubrir» baja a la primera sección visible después de Inicio.
+const visibleIds = (await getLayout(Astro.locals)).filter((item) => item.visible).map((item) => item.id);
+const showCta = visibleIds.includes("confirmar");
+const nextId = visibleIds.find((id) => id !== "inicio");
+---
+
+<!--
+  Portada: foto a sangre sin el velo claro del resto de secciones. En su lugar,
+  un degradado que oscurece la parte de abajo, donde va el texto en color claro.
+-->
+<section id="inicio" class="parallax-section hero-section">
+  <FondoSeccion image={image} opacity={settings.opacity} veil={false} eager />
+  <div class="hero-gradient" aria-hidden="true"></div>
+
+  <div class="hero-content">
+    <div data-reveal="subtitle">
+      <p class="hero-eyebrow text-surface text-[0.66rem] tracking-[0.45em] uppercase">{t.hero.eyebrow}</p>
+    </div>
+    <div data-reveal="title">
+      <h1 class="hero-title font-display italic text-surface text-balance mt-5">{t.hero.couple}</h1>
+    </div>
+    <div data-reveal="subtitle" style="--reveal-delay: 150ms">
+      <p class="text-xs tracking-[0.48em] uppercase mt-6">
+        <time datetime={t.hero.weddingDate}>{t.hero.dateText}</time>
+      </p>
+    </div>
+    {showCta && <a href={`#confirmar`} class="hero-cta">{t.hero.cta}</a>}
+  </div>
+
+  {nextId && (
+  <a href={`#${nextId}`} class="hero-cue" aria-label={t.hero.discoverLabel}>
+    <span>{t.hero.discover}</span>
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M8 3.5V12.5M8 12.5L4.5 9M8 12.5L11.5 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"></path>
+    </svg>
+  </a>
+  )}
+</section>

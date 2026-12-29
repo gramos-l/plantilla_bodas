@@ -1,0 +1,813 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Bodoni Moda";
+  font-style: italic;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/bodoni-moda-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Bodoni Moda";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/bodoni-moda-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Newsreader";
+  font-style: italic;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url("/fonts/newsreader-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Newsreader";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/newsreader-normal.woff2") format("woff2");
+}
+
+@theme {
+  --color-paper: #ede6db;
+  --color-surface: #f8f4ed;
+  --color-ink: #2b2420;
+  --color-ink-soft: #5c5048;
+  --color-accent: #b5563c;
+  --color-line: #d8c9ab;
+  --color-gold: #9c7a3c;
+
+  --font-display: "Bodoni Moda", Georgia, serif;
+  --font-body: "Newsreader", Georgia, serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+}
+
+/* ---------- Tipografía fluida ---------- */
+/* En capa "base": Tailwind mete sus utilidades en @layer utilities, que
+   siempre gana sobre cualquier CSS sin capa aunque tenga menos especificidad.
+   Metiendo estas reglas en @layer base, una utilidad explícita como text-xs
+   (usada en etiquetas pequeñas, botones, nav...) sigue ganando como se
+   espera, y estos tamaños fluidos solo actúan de valor por defecto. */
+
+@layer base {
+  main h1 {
+    font-size: clamp(3rem, 8vw + 1rem, 7rem);
+    line-height: 1.05;
+  }
+
+  main h2 {
+    font-size: clamp(2.25rem, 5vw + 1rem, 4.5rem);
+    line-height: 1.1;
+  }
+
+  main h3 {
+    font-size: clamp(1.5rem, 3vw + 0.5rem, 2.25rem);
+    line-height: 1.2;
+  }
+
+  main p {
+    font-size: clamp(1.0625rem, 0.9vw + 0.85rem, 1.25rem);
+    line-height: 1.6;
+  }
+}
+
+.fluid-prose {
+  max-width: 60ch;
+}
+
+.fluid-small {
+  font-size: clamp(0.875rem, 0.5vw + 0.75rem, 1rem);
+}
+
+/* ---------- Parallax: variables de velocidad ---------- */
+/* Desplazamiento total de cada capa a lo largo de su paso por la pantalla. */
+
+:root {
+  --parallax-bg: 10%;
+  --parallax-title: 4%;
+  --parallax-text: 2%;
+  --parallax-deco: 18%;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --parallax-bg: 6%;
+    --parallax-text: 1.2%;
+    --parallax-title: 2.4%;
+    --parallax-deco: 10.8%;
+  }
+}
+
+/* ---------- Parallax: estructura de capas ---------- */
+
+.parallax-section {
+  position: relative;
+  overflow: hidden;
+  /* Con 8 secciones animando a la vez en una página larga, el navegador
+     tiene que recalcular estilo/pintura de todas aunque estén fuera de
+     pantalla. content-visibility:auto le dice que se salte ese trabajo
+     para las secciones lejos del viewport, que es lo que iba dando la
+     sensación de scroll a trompicones. contain-intrinsic-size evita que
+     la página salte de alto mientras una sección está "saltada". */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 100vh;
+}
+
+.parallax-bg-wrap {
+  position: absolute;
+  inset: -10% 0;
+  height: 120%;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.parallax-bg-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Vela de la paleta del sitio sobre la foto, para mantener la identidad
+   visual. Va al 50 % para que las fotos se vean con sus colores; a esa
+   intensidad ya no garantiza por sí sola el contraste del texto, de eso se
+   encarga .parallax-content (colores más oscuros + halo). */
+.parallax-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0.5;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-paper) 82%, transparent) 0%,
+    color-mix(in srgb, var(--color-paper) 92%, transparent) 55%,
+    var(--color-paper) 100%
+  );
+}
+
+/* Texto sobre foto. Con el velo al 50 %, los tonos normales no llegan a
+   4,5:1 en las zonas oscuras de las fotos, así que dentro de las secciones
+   con fondo se oscurecen (redefiniendo las variables del tema solo aquí,
+   para que text-ink, text-ink-soft y text-accent las recojan) y se añade un
+   halo fino color papel que aclara el fondo justo detrás de cada letra. */
+/* Color de los títulos. Va en su propia variable, calculada aquí con el tono
+   del tema, para que cambiar el color del texto de una sección desde
+   /admin/titulos (que redefine --color-ink) no cambie también el título. */
+:root {
+  --color-heading: var(--color-ink);
+}
+
+.parallax-content {
+  position: relative;
+  z-index: 2;
+  --color-ink: #1c1714;
+  --color-ink-soft: #2b2420;
+  --color-accent: #6e2c1b;
+  --color-heading: #1c1714;
+  text-shadow:
+    0 0 1px var(--color-paper),
+    0 0 4px var(--color-paper),
+    0 0 12px color-mix(in srgb, var(--color-paper) 70%, transparent);
+}
+
+/* Los campos del formulario tienen su propio fondo, y un botón con hover
+   relleno ya no está sobre la foto: ahí el halo sobra. */
+.parallax-content :is(input, select, textarea),
+.parallax-content :is(a, button):hover {
+  text-shadow: none;
+}
+
+/* ---------- Parallax: movimiento (navegadores con soporte) ---------- */
+
+@supports (animation-timeline: view()) {
+  .parallax-bg-img,
+  .parallax-title,
+  .parallax-text,
+  .parallax-deco,
+  .parallax-milestone {
+    animation-timeline: view();
+    animation-range: cover 0% cover 100%;
+    animation-fill-mode: both;
+    will-change: transform;
+  }
+
+  .parallax-bg-img {
+    animation-name: parallax-move-bg;
+  }
+
+  .parallax-title {
+    animation-name: parallax-move-title;
+  }
+
+  .parallax-text {
+    animation-name: parallax-move-text;
+  }
+
+  .parallax-deco {
+    animation-name: parallax-move-deco;
+  }
+
+  .parallax-milestone {
+    animation-name: parallax-move-milestone;
+  }
+
+  @keyframes parallax-move-bg {
+    from {
+      transform: translate3d(0, calc(var(--parallax-bg) * -1), 0);
+    }
+    to {
+      transform: translate3d(0, var(--parallax-bg), 0);
+    }
+  }
+
+  @keyframes parallax-move-title {
+    from {
+      transform: translate3d(0, var(--parallax-title), 0);
+    }
+    to {
+      transform: translate3d(0, calc(var(--parallax-title) * -1), 0);
+    }
+  }
+
+  @keyframes parallax-move-text {
+    from {
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      transform: translate3d(0, var(--parallax-text), 0);
+    }
+  }
+
+  @keyframes parallax-move-deco {
+    from {
+      transform: translate3d(0, calc(var(--parallax-deco) * -1), 0);
+    }
+    to {
+      transform: translate3d(0, var(--parallax-deco), 0);
+    }
+  }
+
+  @keyframes parallax-move-milestone {
+    from {
+      transform: translate3d(0, calc(var(--parallax-bg) * -1.4), 0);
+    }
+    to {
+      transform: translate3d(0, calc(var(--parallax-bg) * 1.4), 0);
+    }
+  }
+}
+
+/* ---------- Aparición al entrar en pantalla (una sola vez) ---------- */
+/* El toggle de la clase "is-visible" lo hace un IntersectionObserver en
+   src/scripts/motion.ts; aquí solo se define la transición. */
+
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 900ms ease-out,
+    transform 900ms ease-out;
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+[data-reveal="subtitle"] {
+  transition-duration: 800ms;
+}
+
+[data-reveal="text"] {
+  transition-duration: 700ms;
+}
+
+[data-reveal="image"] {
+  transform: scale(1.04);
+  transition:
+    opacity 1100ms ease-out,
+    transform 1100ms ease-out;
+}
+
+[data-reveal].is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+[data-reveal="image"].is-visible {
+  transform: scale(1);
+}
+
+/* ---------- prefers-reduced-motion: sin parallax ni animaciones ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .parallax-bg-img,
+  .parallax-title,
+  .parallax-text,
+  .parallax-deco,
+  .parallax-milestone {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Inicio: foto a sangre con degradado ---------- */
+/* En @layer components para que una utilidad puesta en el HTML siga ganando. */
+
+@layer components {
+  /* Alto de la pantalla menos la cabecera fija (≈ 4 rem). */
+  .hero-section {
+    height: calc(100svh - 4rem);
+    min-height: 560px;
+    background-color: var(--color-ink);
+  }
+
+  /* Sustituye al velo claro: casi transparente arriba y oscuro abajo,
+     que es donde va el texto claro. */
+  .hero-gradient {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(
+      to bottom,
+      rgb(248 244 237 / 0.18) 0%,
+      transparent 45%,
+      rgb(43 36 32 / 0.62) 100%
+    );
+  }
+
+  .hero-content {
+    position: absolute;
+    inset: auto 0 0 0;
+    z-index: 2;
+    padding: 0 1.5rem 7rem;
+    text-align: center;
+    color: var(--color-surface);
+    text-shadow: 0 2px 18px rgb(0 0 0 / 0.45);
+  }
+
+  .hero-cta {
+    display: inline-flex;
+    margin-top: 2.5rem;
+    padding: 0.8rem 2rem;
+    border: 1px solid color-mix(in srgb, var(--color-surface) 60%, transparent);
+    color: var(--color-surface);
+    font-size: 0.66rem;
+    letter-spacing: 0.38em;
+    text-transform: uppercase;
+    text-shadow: none;
+    backdrop-filter: blur(2px);
+    transition:
+      background-color 0.2s,
+      color 0.2s;
+  }
+
+  .hero-cta:hover {
+    background-color: var(--color-surface);
+    color: var(--color-accent);
+  }
+
+  .hero-cue {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    bottom: 2rem;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--color-surface);
+    font-size: 0.66rem;
+    letter-spacing: 0.36em;
+    text-transform: uppercase;
+  }
+
+  .hero-cue svg {
+    width: 1rem;
+    height: 1rem;
+    animation: hero-cue-bob 2.2s ease-in-out infinite;
+  }
+}
+
+@keyframes hero-cue-bob {
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-cue svg {
+    animation: none;
+  }
+}
+
+/* ---------- Cabecera de sección y botón (patrón común) ---------- */
+/* Antetítulo en versalitas muy espaciadas + título en Bodoni cursiva. */
+
+@layer components {
+  .section-eyebrow {
+    font-size: 0.74rem;
+    letter-spacing: 0.42em;
+    text-transform: uppercase;
+    color: var(--color-accent);
+  }
+
+  /* Más pequeño que el h2 por defecto de @layer base, como en la referencia. */
+  .section-title {
+    margin-top: 0.9rem;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 400;
+    font-size: clamp(2.3rem, 1.6rem + 2.6vw, 3.4rem);
+    line-height: 1.05;
+    color: var(--color-heading);
+  }
+
+  .button-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    min-width: 13.75rem;
+    padding: 0 2rem;
+    border: 1px solid var(--color-accent);
+    color: var(--color-accent);
+    font-size: 0.7rem;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    transition:
+      background-color 0.2s,
+      color 0.2s;
+  }
+
+  .button-outline:hover {
+    background-color: var(--color-accent);
+    color: var(--color-surface);
+  }
+}
+
+/* ---------- Ceremonia y Celebración: acuarela + datos en zigzag ---------- */
+
+@layer components {
+  .venue-section {
+    padding: 6.5rem 0;
+    background-color: var(--color-paper);
+  }
+
+  /* La segunda va pegada a la primera: comparten el mismo fondo. */
+  .venue-section--follow {
+    padding-top: 2.5rem;
+  }
+
+  /* Móvil: una sola columna centrada (títulos, acuarela, datos). */
+  .venue {
+    max-width: 67.5rem;
+    margin: 0 auto;
+    padding: 0 1.5rem;
+    display: grid;
+    gap: 2rem;
+    text-align: center;
+    grid-template-areas: "head" "img" "body";
+  }
+
+  .venue-head {
+    grid-area: head;
+  }
+
+  .venue-img {
+    grid-area: img;
+  }
+
+  .venue-body {
+    grid-area: body;
+  }
+
+  .venue-img img {
+    display: block;
+    width: 86%;
+    max-width: 440px;
+    height: auto;
+    margin: 0 auto;
+  }
+
+  .venue-name {
+    font-family: var(--font-display);
+    font-size: clamp(1.5rem, 1.2rem + 0.8vw, 1.75rem);
+    line-height: 1.3;
+    color: var(--color-ink);
+  }
+
+  .venue-address {
+    margin-top: 0.75rem;
+    font-size: 0.95rem;
+    color: var(--color-ink-soft);
+  }
+
+  .venue-time {
+    margin-top: 2rem;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: clamp(3rem, 2.2rem + 2vw, 3.75rem);
+    line-height: 1;
+    color: var(--color-accent);
+  }
+
+  /* Escritorio: acuarela en una columna y cabecera + datos en la otra. */
+  @media (min-width: 768px) {
+    .venue {
+      grid-template-columns: 1.15fr 1fr;
+      grid-template-areas: "img head" "img body";
+      column-gap: 5rem;
+      row-gap: 2.5rem;
+      align-items: center;
+      text-align: left;
+    }
+
+    .venue-head {
+      align-self: end;
+    }
+
+    .venue-body {
+      align-self: start;
+    }
+
+    .venue-img img {
+      width: 82%;
+      max-width: 520px;
+      margin: 0;
+    }
+
+    .venue--mirrored {
+      grid-template-columns: 1fr 1.15fr;
+      grid-template-areas: "head img" "body img";
+      text-align: right;
+    }
+
+    .venue--mirrored .venue-img img {
+      width: 92%;
+      margin-left: auto;
+    }
+  }
+}
+
+/* ---------- Confirmar: tarjeta con el formulario ---------- */
+
+@layer components {
+  /* Va sobre la foto pero con fondo propio, así que recupera los colores
+     normales del tema y quita el halo que pone .parallax-content. */
+  .rsvp-card {
+    --color-ink: #2b2420;
+    --color-ink-soft: #5c5048;
+    --color-accent: #b5563c;
+    margin-top: 3.5rem;
+    padding: 2.5rem 1.5rem;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-line);
+    box-shadow: 0 30px 60px -40px rgb(43 36 32 / 0.45);
+    text-shadow: none;
+  }
+
+  @media (min-width: 640px) {
+    .rsvp-card {
+      padding: 3rem;
+    }
+  }
+
+  .rsvp-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .rsvp-label {
+    font-size: 0.66rem;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: var(--color-accent);
+  }
+
+  .rsvp-input {
+    width: 100%;
+    padding: 0.85rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--color-accent) 25%, transparent);
+    border-radius: 2px;
+    background: transparent;
+    color: var(--color-ink);
+    font-size: 1rem;
+    resize: vertical;
+  }
+
+  .rsvp-input:focus {
+    outline: none;
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 12%, transparent);
+  }
+
+  /* Pastilla: el radio real va oculto dentro del label; el span es lo que se ve. */
+  .rsvp-pill {
+    cursor: pointer;
+  }
+
+  .rsvp-pill span {
+    display: block;
+    padding: 0.6rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
+    border-radius: 2px;
+    text-align: center;
+    color: var(--color-accent);
+    transition:
+      background-color 0.2s,
+      color 0.2s,
+      border-color 0.2s;
+  }
+
+  .rsvp-pill:hover span {
+    border-color: var(--color-accent);
+  }
+
+  .rsvp-pill input:checked + span {
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-surface);
+  }
+
+  .rsvp-pill input:focus-visible + span {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .rsvp-submit {
+    width: 100%;
+    padding: 1rem 2rem;
+    background-color: var(--color-accent);
+    color: var(--color-surface);
+    font-size: 0.7rem;
+    letter-spacing: 0.38em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  .rsvp-submit:disabled {
+    opacity: 0.5;
+  }
+}
+
+/* ---------- Lista de bodas: IBAN ---------- */
+
+@layer components {
+  /* Cabe en una línea incluso en móvil: el tamaño baja con el ancho. */
+  .gift-iban {
+    margin-top: 4rem;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: clamp(1.1rem, 4.4vw, 2rem);
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+    color: var(--color-accent);
+  }
+}
+
+/* ---------- Información útil: preguntas desplegables ---------- */
+
+@layer components {
+  .faq {
+    max-width: 45rem;
+    margin: 3.5rem auto 0;
+    border-top: 1px solid color-mix(in srgb, var(--color-accent) 18%, transparent);
+  }
+
+  .faq details {
+    border-bottom: 1px solid color-mix(in srgb, var(--color-accent) 18%, transparent);
+  }
+
+  .faq summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem 0;
+    list-style: none;
+    cursor: pointer;
+    font-family: var(--font-display);
+    font-size: clamp(1.05rem, 1rem + 0.3vw, 1.25rem);
+    line-height: 1.35;
+    color: var(--color-ink);
+  }
+
+  .faq summary::-webkit-details-marker {
+    display: none;
+  }
+
+  /* «+» que gira a «×» al abrir. */
+  .faq summary::after {
+    content: "+";
+    flex: none;
+    font-family: var(--font-body);
+    font-size: 1.4rem;
+    line-height: 1;
+    color: var(--color-accent);
+    transition: transform 0.25s;
+  }
+
+  .faq details[open] summary::after {
+    transform: rotate(45deg);
+  }
+
+  .faq details p {
+    padding: 0 2rem 1.4rem 0;
+    color: var(--color-ink-soft);
+  }
+}
+
+/* ---------- Contacto: caja clara sobre rayas ---------- */
+
+@layer components {
+  .contact-section {
+    padding: 5rem 0;
+    background: var(--color-paper)
+      repeating-linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--color-accent) 30%, transparent) 0 1px,
+        transparent 1px 10px
+      );
+  }
+
+  .contact-box {
+    width: 86%;
+    max-width: 55rem;
+    margin: 0 auto;
+    padding: 5rem 1.5rem;
+    background-color: var(--color-surface);
+    text-align: center;
+  }
+
+  @media (min-width: 768px) {
+    .contact-box {
+      padding: 6rem 4rem;
+    }
+  }
+
+  .contact-phone {
+    display: block;
+    margin-top: 0.75rem;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: clamp(1.5rem, 1.2rem + 0.9vw, 1.85rem);
+    color: var(--color-accent);
+  }
+}
+
+/* Una foto puesta desde el panel en lugar de una acuarela: recortada a 2:3. */
+@layer components {
+  .venue-img--photo img {
+    aspect-ratio: 2 / 3;
+    object-fit: cover;
+  }
+}
+
+@layer components {
+  .contact-section--photo {
+    background: var(--color-paper);
+  }
+}
+
+/* Botones pequeños de los editores del panel (Formulario, Estructura). */
+@layer components {
+  .admin-small-btn {
+    border: 1px solid var(--color-line);
+    padding: 0.4rem 0.75rem;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-ink-soft);
+  }
+  .admin-small-btn:hover:not(:disabled) {
+    color: var(--color-accent);
+    border-color: var(--color-accent);
+  }
+  .admin-small-btn:disabled {
+    opacity: 0.35;
+  }
+}

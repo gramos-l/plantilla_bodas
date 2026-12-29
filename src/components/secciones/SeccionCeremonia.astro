@@ -1,0 +1,23 @@
+---
+import BloqueLugar from "../BloqueLugar.astro";
+import { getTexts } from "../../lib/texts";
+import { getSlot } from "../../lib/sectionMedia";
+
+
+const t = await getTexts(Astro.locals);
+const { settings, image } = await getSlot(Astro.locals, "ceremonia");
+---
+
+<BloqueLugar
+  id="ceremonia"
+  eyebrow={t.ceremonia.eyebrow}
+  heading={t.ceremonia.heading}
+  image={image}
+  opacity={settings.opacity}
+  imageAlt={t.ceremonia.imageAlt}
+  venue={t.ceremonia.venue}
+  address={t.ceremonia.address}
+  time={t.ceremonia.time}
+  mapQuery={t.ceremonia.mapQuery}
+  mapCta={t.ceremonia.mapCta}
+/>

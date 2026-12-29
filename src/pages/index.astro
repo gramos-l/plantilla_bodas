@@ -1,0 +1,12 @@
+---
+import LayoutBoda from "../layouts/LayoutBoda.astro";
+import PaginaBoda from "../components/PaginaBoda.astro";
+
+// Varias secciones leen contenido editable (textos, IBAN, fecha límite) de la
+// base de datos en cada petición, así que la página no se puede pre-renderizar.
+export const prerender = false;
+---
+
+<LayoutBoda>
+  <PaginaBoda />
+</LayoutBoda>

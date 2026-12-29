@@ -1,0 +1,32 @@
+---
+import SeccionHero from "./secciones/SeccionHero.astro";
+import SeccionCeremonia from "./secciones/SeccionCeremonia.astro";
+import SeccionCelebracion from "./secciones/SeccionCelebracion.astro";
+import SeccionConfirmar from "./secciones/SeccionConfirmar.astro";
+import SeccionListaBodas from "./secciones/SeccionListaBodas.astro";
+import SeccionInformacion from "./secciones/SeccionInformacion.astro";
+import SeccionContacto from "./secciones/SeccionContacto.astro";
+import SeccionPersonalizada from "./secciones/SeccionPersonalizada.astro";
+import { getLayout } from "../lib/pageLayout";
+
+// Monta la página con las secciones visibles, en el orden de /admin/estructura.
+const BUILTIN = {
+  inicio: SeccionHero,
+  ceremonia: SeccionCeremonia,
+  celebracion: SeccionCelebracion,
+  confirmar: SeccionConfirmar,
+  "lista-bodas": SeccionListaBodas,
+  informacion: SeccionInformacion,
+  contacto: SeccionContacto,
+} as const;
+
+const visible = (await getLayout(Astro.locals)).filter((item) => item.visible);
+---
+
+{
+  visible.map((item) => {
+    if (item.custom) return <SeccionPersonalizada id={item.id} section={item.custom} />;
+    const Component = BUILTIN[item.id as keyof typeof BUILTIN];
+    return Component ? <Component /> : null;
+  })
+}

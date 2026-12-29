@@ -1,0 +1,36 @@
+---
+import FondoSeccion from "../FondoSeccion.astro";
+import { getSlot } from "../../lib/sectionMedia";
+import { getTexts } from "../../lib/texts";
+
+
+const t = await getTexts(Astro.locals);
+const { settings, image } = await getSlot(Astro.locals, "contacto");
+
+// Para el enlace tel: el número sin espacios ni puntos.
+const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
+---
+
+<section id="contacto" class:list={["contact-section", { "parallax-section contact-section--photo": image }]}>
+  <FondoSeccion image={image} opacity={settings.opacity} />
+  <div class="contact-box relative z-[2]" data-reveal="text">
+    <p class="section-eyebrow">{t.contacto.eyebrow}</p>
+    <h2 class="section-title">{t.contacto.heading}</h2>
+    <p class="mx-auto mt-8 max-w-[34rem] text-ink-soft">{t.contacto.body}</p>
+
+    <div class="mt-14 flex flex-col justify-center gap-10 sm:flex-row sm:gap-20">
+      {
+        t.contacto.people.map((person) => (
+          <div>
+            <p class="rsvp-label">{person.name}</p>
+            {person.phone && (
+              <a href={telHref(person.phone)} class="contact-phone">
+                {person.phone}
+              </a>
+            )}
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>

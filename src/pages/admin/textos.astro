@@ -1,0 +1,70 @@
+---
+import LayoutAdmin from "../../layouts/LayoutAdmin.astro";
+import { getSiteContent } from "../../lib/content";
+import { listTextFields, textKey } from "../../lib/texts";
+import { GROUP_LABELS, fieldLabel } from "../../data/textLabels";
+import { getDb } from "../../lib/db";
+
+export const prerender = false;
+
+const saved = Astro.url.searchParams.get("saved") === "1";
+const stored = await getSiteContent(Astro.locals);
+const fields = listTextFields();
+
+// Agrupados por sección, en el orden de content.ts.
+const groups = new Map<string, typeof fields>();
+for (const field of fields) {
+  const group = field.path.split(".")[0];
+  if (!groups.has(group)) groups.set(group, []);
+  groups.get(group)!.push(field);
+}
+
+const current = (path: string) => stored[textKey(path)] ?? "";
+const isLong = (text: string) => text.length > 70;
+const inputClass = "border border-line bg-surface px-3 py-2 text-ink focus:outline-accent w-full";
+---
+
+<LayoutAdmin title="Textos">
+  {!getDb() && <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">Base de datos no configurada: no se puede guardar.</p>}
+  {saved && <p class="border border-accent text-accent text-sm px-4 py-3 mb-8" role="status">Guardado.</p>}
+
+  <p class="text-ink-soft mb-4">
+    Aquí están todos los textos de la web. Lo que aparece en gris dentro de cada campo es el texto por defecto: si
+    dejáis un campo vacío, se usa ese.
+  </p>
+  <p class="text-ink-soft text-sm mb-10">
+    En «Fecha límite para confirmar», escribidla como se lee (ej. «15 de octubre de 2027»): sustituye a {"{fecha}"} en
+    los textos que la llevan.
+  </p>
+
+  <form method="POST" action="/api/admin/texts" class="flex flex-col gap-4">
+    {
+      [...groups].map(([group, groupFields]) => (
+        <details class="border border-line bg-surface/50" open={group === "hero"}>
+          <summary class="cursor-pointer px-5 py-4 font-display italic text-xl text-ink">{GROUP_LABELS[group] ?? group}</summary>
+          <div class="flex flex-col gap-6 px-5 pb-6">
+            {groupFields.map((field) => {
+              const label = fieldLabel(field.path);
+              return (
+                <label class="flex flex-col gap-1">
+                  <span class="text-xs tracking-wider uppercase text-ink-soft">{label}</span>
+                  {isLong(field.value) ? (
+                    <textarea name={field.path} rows={4} placeholder={field.value} class={inputClass}>{current(field.path)}</textarea>
+                  ) : (
+                    <input type="text" name={field.path} value={current(field.path)} placeholder={field.value} class={inputClass} />
+                  )}
+                </label>
+              );
+            })}
+          </div>
+        </details>
+      ))
+    }
+
+    <div class="sticky bottom-0 bg-paper py-4 border-t border-line">
+      <button type="submit" class="border border-accent text-accent uppercase text-xs tracking-wider px-6 py-3 hover:bg-accent hover:text-surface transition-colors">
+        Guardar textos
+      </button>
+    </div>
+  </form>
+</LayoutAdmin>

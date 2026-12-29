@@ -1,0 +1,63 @@
+---
+import LayoutAdmin from "../../layouts/LayoutAdmin.astro";
+
+export const prerender = false;
+---
+
+<LayoutAdmin title="Panel de administración">
+  <p class="text-ink-soft mb-8">
+    Desde aquí podéis cambiar los textos de la web, subir fotos y ver quién ha confirmado asistencia.
+  </p>
+
+  <div class="grid gap-4 sm:grid-cols-2">
+    <a
+      href="/admin/textos"
+      class="block border border-line bg-surface p-6 hover:border-accent transition-colors"
+    >
+      <p class="font-display italic text-xl text-ink mb-2">Textos</p>
+      <p class="text-sm text-ink-soft">Todos los textos de la web: horas, direcciones, IBAN, fecha límite...</p>
+    </a>
+    <a
+      href="/admin/estructura"
+      class="block border border-line bg-surface p-6 hover:border-accent transition-colors"
+    >
+      <p class="font-display italic text-xl text-ink mb-2">Estructura</p>
+      <p class="text-sm text-ink-soft">Ordenar, ocultar o añadir secciones y elegir cuáles salen en el menú.</p>
+    </a>
+    <a
+      href="/admin/formulario"
+      class="block border border-line bg-surface p-6 hover:border-accent transition-colors"
+    >
+      <p class="font-display italic text-xl text-ink mb-2">Formulario</p>
+      <p class="text-sm text-ink-soft">Preguntas del formulario de confirmación y títulos de las columnas del Excel.</p>
+    </a>
+    <a
+      href="/admin/secciones"
+      class="block border border-line bg-surface p-6 hover:border-accent transition-colors"
+    >
+      <p class="font-display italic text-xl text-ink mb-2">Secciones</p>
+      <p class="text-sm text-ink-soft">Foto de cada sección, opacidad, velo, saturación, brillo y colores.</p>
+    </a>
+    <a
+      href="/admin/titulos"
+      class="block border border-line bg-surface p-6 hover:border-accent transition-colors"
+    >
+      <p class="font-display italic text-xl text-ink mb-2">Títulos y colores</p>
+      <p class="text-sm text-ink-soft">Color de títulos, subtítulos y texto, y ocultar títulos o subtítulos.</p>
+    </a>
+    <a
+      href="/admin/fotos"
+      class="block border border-line bg-surface p-6 hover:border-accent transition-colors"
+    >
+      <p class="font-display italic text-xl text-ink mb-2">Fotos</p>
+      <p class="text-sm text-ink-soft">Subir fotos para poder elegirlas en Secciones.</p>
+    </a>
+    <a
+      href="/admin/rsvps"
+      class="block border border-line bg-surface p-6 hover:border-accent transition-colors"
+    >
+      <p class="font-display italic text-xl text-ink mb-2">RSVPs</p>
+      <p class="text-sm text-ink-soft">Ver quién ha confirmado asistencia.</p>
+    </a>
+  </div>
+</LayoutAdmin>

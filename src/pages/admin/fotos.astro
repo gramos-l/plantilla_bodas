@@ -1,0 +1,101 @@
+---
+import LayoutAdmin from "../../layouts/LayoutAdmin.astro";
+import { getDb } from "../../lib/db";
+
+export const prerender = false;
+
+const sql = getDb();
+const photos = sql
+  ? ((await sql`
+      select id, url, caption from photos order by position asc, created_at asc
+    `) as Array<{ id: string; url: string; caption: string | null }>)
+  : [];
+
+const saved = Astro.url.searchParams.get("saved") === "1";
+const error = Astro.url.searchParams.get("error");
+
+const errorMessages: Record<string, string> = {
+  missing_file: "No se ha recibido ningún archivo.",
+  not_image: "El archivo tiene que ser una imagen.",
+  too_large: "La imagen pesa más de 4 MB — comprimidla antes de subirla.",
+};
+---
+
+<LayoutAdmin title="Fotos">
+  {
+    saved && (
+      <p class="border border-accent text-accent text-sm px-4 py-3 mb-8" role="status">
+        Guardado.
+      </p>
+    )
+  }
+
+  {
+    error && errorMessages[error] && (
+      <p class="border border-accent text-accent text-sm px-4 py-3 mb-8" role="alert">
+        {errorMessages[error]}
+      </p>
+    )
+  }
+
+  {
+    !sql && (
+      <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">
+        Base de datos no configurada todavía.
+      </p>
+    )
+  }
+
+  <p class="text-ink-soft mb-8">
+    Las fotos que subáis aquí se pueden elegir como fondo de cualquier sección en <a href="/admin/secciones" class="underline hover:text-accent">Secciones</a>. Tamaño máximo 4 MB por imagen. Si borráis una que está puesta en una sección, esa sección vuelve a quedarse sin foto.
+  </p>
+
+  <form method="POST" action="/api/admin/photos" enctype="multipart/form-data" class="flex flex-col gap-4 mb-12 border border-line bg-surface p-6">
+    <input type="hidden" name="action" value="upload" />
+    <label class="flex flex-col gap-1">
+      <span class="text-xs tracking-wider uppercase text-ink-soft">Foto</span>
+      <input type="file" name="photo" accept="image/*" required class="text-sm" />
+    </label>
+    <label class="flex flex-col gap-1">
+      <span class="text-xs tracking-wider uppercase text-ink-soft">Descripción (opcional)</span>
+      <input
+        type="text"
+        name="caption"
+        class="border border-line bg-paper px-3 py-2 text-ink focus:outline-accent"
+      />
+    </label>
+    <button
+      type="submit"
+      class="self-start border border-accent text-accent uppercase text-xs tracking-wider px-6 py-3 hover:bg-accent hover:text-surface transition-colors"
+    >
+      Subir foto
+    </button>
+  </form>
+
+  <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+    {
+      photos.map((photo) => (
+        <div class="flex flex-col gap-2">
+          <img src={photo.url} alt={photo.caption || ""} class="w-full aspect-square object-cover border border-line" />
+          <form method="POST" action="/api/admin/photos">
+            <input type="hidden" name="action" value="delete" />
+            <input type="hidden" name="id" value={photo.id} />
+            <input type="hidden" name="url" value={photo.url} />
+            <button
+              type="submit"
+              class="w-full text-[11px] tracking-wider uppercase text-ink-soft hover:text-accent border border-line px-3 py-2"
+            >
+              Eliminar
+            </button>
+          </form>
+        </div>
+      ))
+    }
+  </div>
+
+  {
+    photos.length === 0 && (
+      <p class="text-ink-soft text-sm">Todavía no hay fotos.</p>
+    )
+  }
+</LayoutAdmin>

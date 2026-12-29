@@ -1,0 +1,62 @@
+---
+import FondoSeccion from "../FondoSeccion.astro";
+import { getSlot } from "../../lib/sectionMedia";
+import { getTexts } from "../../lib/texts";
+
+
+const t = await getTexts(Astro.locals);
+const { settings, image } = await getSlot(Astro.locals, "lista-bodas");
+const iban = t.listaBodas.iban;
+---
+
+<section id="lista-bodas" class:list={["py-28 bg-surface", { "parallax-section": image }]}>
+  <FondoSeccion image={image} opacity={settings.opacity} />
+  <div class:list={["mx-auto max-w-[46rem] px-6 text-center", { "parallax-content": image }]} data-reveal="text">
+    <p class="section-eyebrow">{t.listaBodas.eyebrow}</p>
+    <h2 class="section-title">{t.listaBodas.heading}</h2>
+    <p class="mx-auto mt-8 max-w-[34rem] text-ink-soft">{t.listaBodas.body}</p>
+
+    <p class="gift-iban">{iban}</p>
+
+    <button type="button" class="button-outline mt-12" data-copy-iban={iban} data-copied-label={t.listaBodas.copied}>
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect width="14" height="14" x="8" y="8" rx="2"></rect>
+        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+      </svg>
+      <span data-copy-label>{t.listaBodas.copy}</span>
+    </button>
+    <p class="sr-only" role="status" data-copy-status></p>
+  </div>
+</section>
+
+<script>
+  // Copia el IBAN sin espacios (así se pega bien en la app del banco) y avisa
+  // un momento con «Copiado», también al lector de pantalla.
+  function setupCopyIban() {
+    const button = document.querySelector<HTMLButtonElement>("[data-copy-iban]");
+    if (!button || button.dataset.ready) return;
+    button.dataset.ready = "1";
+    const label = button.querySelector<HTMLElement>("[data-copy-label]");
+    const status = document.querySelector<HTMLElement>("[data-copy-status]");
+    const original = label?.textContent ?? "";
+
+    button.addEventListener("click", async () => {
+      const iban = (button.dataset.copyIban ?? "").replace(/\s+/g, "");
+      try {
+        await navigator.clipboard.writeText(iban);
+      } catch {
+        return;
+      }
+      const copied = button.dataset.copiedLabel ?? "";
+      if (label) label.textContent = copied;
+      if (status) status.textContent = copied;
+      setTimeout(() => {
+        if (label) label.textContent = original;
+        if (status) status.textContent = "";
+      }, 1800);
+    });
+  }
+
+  setupCopyIban();
+  document.addEventListener("astro:after-swap", setupCopyIban);
+</script>

@@ -1,0 +1,39 @@
+---
+import FondoSeccion from "../FondoSeccion.astro";
+import { getSlot } from "../../lib/sectionMedia";
+import { getTexts, withDeadline } from "../../lib/texts";
+
+
+const t = await getTexts(Astro.locals);
+const { settings, image } = await getSlot(Astro.locals, "informacion");
+
+// Las respuestas con {fecha} usan la fecha límite; una pregunta cuya respuesta
+// queda vacía (p. ej. el aparcamiento) no se publica.
+const items = t.informacion.items
+  .map((item) => ({
+    question: item.question,
+    answer: withDeadline(item.answer, item.answerNoDeadline, t.confirmar.deadline),
+  }))
+  .filter((item) => item.answer.trim() !== "");
+---
+
+<section id="informacion" class:list={["py-28 bg-paper", { "parallax-section": image }]}>
+  <FondoSeccion image={image} opacity={settings.opacity} />
+  <div class:list={["mx-auto max-w-[46rem] px-6", { "parallax-content": image }]}>
+    <div class="text-center" data-reveal="title">
+      <p class="section-eyebrow">{t.informacion.eyebrow}</p>
+      <h2 class="section-title">{t.informacion.heading}</h2>
+    </div>
+
+    <div class="faq" data-reveal="text">
+      {
+        items.map((item) => (
+          <details>
+            <summary>{item.question}</summary>
+            <p>{item.answer}</p>
+          </details>
+        ))
+      }
+    </div>
+  </div>
+</section>

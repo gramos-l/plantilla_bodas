@@ -1,0 +1,32 @@
+---
+import LayoutAdmin from "../../layouts/LayoutAdmin.astro";
+import EditorEstructura from "../../components/EditorEstructura.tsx";
+import { getDb } from "../../lib/db";
+import { BUILTIN_LABELS, MAX_CUSTOM, getLayout } from "../../lib/pageLayout";
+import { getLibrary } from "../../lib/sectionMedia";
+
+export const prerender = false;
+
+const saved = Astro.url.searchParams.get("saved") === "1";
+const invalid = Astro.url.searchParams.get("error") === "invalid";
+const layout = await getLayout(Astro.locals);
+const library = await getLibrary();
+---
+
+<LayoutAdmin title="Estructura">
+  {!getDb() && <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">Base de datos no configurada: no se puede guardar.</p>}
+  {saved && <p class="border border-accent text-accent text-sm px-4 py-3 mb-8" role="status">Guardado.</p>}
+  {invalid && <p class="border border-accent text-accent text-sm px-4 py-3 mb-8" role="alert">No se ha podido leer la estructura. Probad de nuevo.</p>}
+
+  <p class="text-ink-soft mb-4">
+    Las secciones de la web en su orden. Podéis ocultarlas, cambiarlas de sitio, decidir cuáles salen en el menú y añadir
+    secciones nuevas de texto (con foto de fondo si queréis).
+  </p>
+  <p class="text-ink-soft text-sm mb-10">
+    Ocultar una sección no borra nada: sus textos y ajustes se quedan para cuando la volváis a mostrar. Inicio va siempre la
+    primera. Los textos de las secciones fijas se cambian en <a href="/admin/textos" class="underline hover:text-accent">Textos</a>
+    y sus fotos en <a href="/admin/secciones" class="underline hover:text-accent">Secciones</a>.
+  </p>
+
+  <EditorEstructura client:load initial={layout} labels={BUILTIN_LABELS} library={library} maxCustom={MAX_CUSTOM} />
+</LayoutAdmin>

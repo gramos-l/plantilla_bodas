@@ -1,0 +1,43 @@
+---
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} · Admin · Novia & Novio</title>
+  </head>
+  <body class="min-h-screen bg-paper text-ink">
+    <div class="mx-auto max-w-3xl px-5 py-12">
+      <div class="flex flex-wrap items-center justify-between gap-4 mb-10">
+        <nav class="flex flex-wrap gap-4 text-xs tracking-wider uppercase text-ink-soft">
+          <a href="/admin" class="hover:text-accent">Panel</a>
+          <a href="/admin/estructura" class="hover:text-accent">Estructura</a>
+          <a href="/admin/textos" class="hover:text-accent">Textos</a>
+          <a href="/admin/secciones" class="hover:text-accent">Secciones</a>
+          <a href="/admin/titulos" class="hover:text-accent">Títulos y colores</a>
+          <a href="/admin/formulario" class="hover:text-accent">Formulario</a>
+          <a href="/admin/fotos" class="hover:text-accent">Fotos</a>
+          <a href="/admin/rsvps" class="hover:text-accent">RSVPs</a>
+        </nav>
+        <form method="POST" action="/api/admin/logout">
+          <button type="submit" class="text-xs tracking-wider uppercase text-ink-soft hover:text-accent">
+            Cerrar sesión
+          </button>
+        </form>
+      </div>
+
+      <h1 class="font-display italic text-3xl mb-8">{title}</h1>
+
+      <slot />
+    </div>
+  </body>
+</html>

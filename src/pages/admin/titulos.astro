@@ -1,0 +1,136 @@
+---
+import LayoutAdmin from "../../layouts/LayoutAdmin.astro";
+import { getDb } from "../../lib/db";
+import { BUILTIN_LABELS, getLayout } from "../../lib/pageLayout";
+import {
+  DEFAULT_COLORS,
+  HERO_DEFAULT_COLORS,
+  HERO_ID,
+  emptyStyle,
+  hasHalo,
+  getTextStyles,
+  type TextColors,
+} from "../../lib/textStyle";
+
+export const prerender = false;
+
+const saved = Astro.url.searchParams.get("saved") === "1";
+const styles = await getTextStyles(Astro.locals);
+const layout = await getLayout(Astro.locals);
+
+const sectionRows = layout.map((item) => ({
+  id: item.id,
+  label: item.custom
+    ? `${item.custom.texts.navLabel || item.custom.texts.heading || "Sección nueva"} (añadida)`
+    : BUILTIN_LABELS[item.id] ?? item.id,
+  hidden: !item.visible,
+  style: styles.sections[item.id] ?? emptyStyle(),
+  defaults: item.id === HERO_ID ? HERO_DEFAULT_COLORS : DEFAULT_COLORS,
+  halo: hasHalo(item.id),
+}));
+
+const parts: Array<{ key: keyof TextColors; label: string }> = [
+  { key: "title", label: "Título" },
+  { key: "subtitle", label: "Subtítulo" },
+  { key: "text", label: "Texto" },
+];
+---
+
+<LayoutAdmin title="Títulos y colores">
+  {!getDb() && <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">Base de datos no configurada: no se puede guardar.</p>}
+  {saved && <p class="border border-accent text-accent text-sm px-4 py-3 mb-8" role="status">Guardado.</p>}
+
+  <p class="text-ink-soft mb-4">
+    Color del título, del subtítulo (la línea pequeña en mayúsculas encima del título) y del texto, para todas las
+    secciones o para cada una. Marcad «Cambiar» en el color que queráis tocar; sin marcar se queda como siempre.
+    También podéis ocultar el título o el subtítulo de una sección y, en las que van sobre foto, quitar el halo claro que llevan las letras. Los cambios se ven al recargar la web.
+  </p>
+  <p class="text-xs text-ink-soft mb-10">
+    Ojo con el contraste: sobre una foto, un color claro puede no leerse. Los textos se editan en
+    <a href="/admin/textos" class="underline hover:text-accent">Textos</a>.
+  </p>
+
+  <form method="POST" action="/api/admin/text-style" class="flex flex-col gap-8">
+    <fieldset class="border border-line bg-surface/50 p-5 flex flex-col gap-4">
+      <legend class="font-display italic text-xl text-ink px-2">Todas las secciones</legend>
+      {
+        parts.map((part) => (
+          <div class="color-row">
+            <label class="flex items-center gap-2">
+              <input type="checkbox" name={`${part.key}-on:all`} value="1" checked={styles.all[part.key] !== null} data-color-toggle />
+              <span class="text-xs tracking-wider uppercase text-ink-soft">Cambiar</span>
+            </label>
+            <input type="color" name={`${part.key}:all`} value={styles.all[part.key] ?? DEFAULT_COLORS[part.key]} aria-label={`Color del ${part.label.toLowerCase()} en todas las secciones`} class="h-9 w-12 border border-line bg-surface" />
+            <span class="text-sm">{part.label}</span>
+          </div>
+        ))
+      }
+      <p class="text-xs text-ink-soft">No afecta a Inicio, que lleva el texto claro sobre la foto: se cambia en su propio apartado.</p>
+    </fieldset>
+
+    {
+      sectionRows.map((row) => (
+        <fieldset class="border border-line bg-surface/50 p-5 flex flex-col gap-4">
+          <legend class="font-display italic text-xl text-ink px-2">
+            {row.label}
+            {row.hidden && <span class="not-italic font-sans text-xs tracking-wider uppercase text-ink-soft"> · oculta</span>}
+          </legend>
+          {parts.map((part) => (
+            <div class="color-row">
+              <label class="flex items-center gap-2">
+                <input type="checkbox" name={`${part.key}-on:${row.id}`} value="1" checked={row.style[part.key] !== null} data-color-toggle />
+                <span class="text-xs tracking-wider uppercase text-ink-soft">Cambiar</span>
+              </label>
+              <input type="color" name={`${part.key}:${row.id}`} value={row.style[part.key] ?? row.defaults[part.key]} aria-label={`Color del ${part.label.toLowerCase()} en ${row.label}`} class="h-9 w-12 border border-line bg-surface" />
+              <span class="text-sm">{part.label}</span>
+            </div>
+          ))}
+          <div class="flex flex-wrap gap-x-8 gap-y-2 pt-2 border-t border-line text-sm">
+            <label class="flex items-center gap-2">
+              <input type="checkbox" name={`hide-title:${row.id}`} value="1" checked={row.style.hideTitle} />
+              Ocultar el título
+            </label>
+            <label class="flex items-center gap-2">
+              <input type="checkbox" name={`hide-subtitle:${row.id}`} value="1" checked={row.style.hideSubtitle} />
+              Ocultar el subtítulo
+            </label>
+            {row.halo && (
+              <label class="flex items-center gap-2" title="Brillo claro alrededor de las letras para que se lean sobre la foto. Solo se nota si la sección tiene foto.">
+                <input type="checkbox" name={`no-halo:${row.id}`} value="1" checked={row.style.noHalo} />
+                Quitar el halo claro de las letras
+              </label>
+            )}
+          </div>
+        </fieldset>
+      ))
+    }
+
+    <div class="sticky bottom-0 bg-paper py-4 border-t border-line flex flex-wrap gap-4">
+      <button type="submit" class="border border-accent text-accent uppercase text-xs tracking-wider px-6 py-3 hover:bg-accent hover:text-surface transition-colors">
+        Guardar
+      </button>
+      <button type="submit" name="reset" value="1" class="text-xs tracking-wider uppercase text-ink-soft hover:text-accent px-2">
+        Volver a como venía
+      </button>
+    </div>
+  </form>
+</LayoutAdmin>
+
+<style>
+  .color-row {
+    display: grid;
+    grid-template-columns: 7rem 3rem 1fr;
+    align-items: center;
+    gap: 0.75rem;
+  }
+</style>
+
+<script>
+  // Al tocar un color se marca su «Cambiar», para no olvidarlo.
+  document.querySelectorAll<HTMLInputElement>("[data-color-toggle]").forEach((toggle) => {
+    const color = toggle.closest(".color-row")?.querySelector<HTMLInputElement>('input[type="color"]');
+    color?.addEventListener("input", () => {
+      toggle.checked = true;
+    });
+  });
+</script>

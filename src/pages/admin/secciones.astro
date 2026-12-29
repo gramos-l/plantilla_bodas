@@ -1,0 +1,148 @@
+---
+import LayoutAdmin from "../../layouts/LayoutAdmin.astro";
+import { getDb } from "../../lib/db";
+import { SLOTS, THEME_COLORS, getLibrary, getMedia } from "../../lib/sectionMedia";
+
+export const prerender = false;
+
+const saved = Astro.url.searchParams.get("saved") === "1";
+const media = await getMedia(Astro.locals);
+const library = await getLibrary();
+
+const veilHelp: Record<string, string> = {
+  hero: "Degradado oscuro abajo, para que se lea el texto claro. 0 % = la foto tal cual.",
+  background: "Capa color papel encima de la foto. 0 % = la foto tal cual.",
+};
+---
+
+<LayoutAdmin title="Secciones">
+  {!getDb() && <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">Base de datos no configurada: no se puede guardar.</p>}
+  {saved && <p class="border border-accent text-accent text-sm px-4 py-3 mb-8" role="status">Guardado.</p>}
+
+  <p class="text-ink-soft mb-10">
+    Elegid la foto de cada sección, su opacidad y el velo que lleva encima. Para añadir fotos a la lista, subidlas en
+    <a href="/admin/fotos" class="underline hover:text-accent">Fotos</a>. Los cambios se ven al recargar la web.
+  </p>
+
+  <form method="POST" action="/api/admin/sections" class="flex flex-col gap-10">
+    {
+      SLOTS.map((slot) => {
+        const current = media.slots[slot.id];
+        return (
+          <fieldset class="border border-line bg-surface/50 p-5 flex flex-col gap-5">
+            <legend class="font-display italic text-xl text-ink px-2">{slot.label}</legend>
+
+            <div class="grid grid-cols-3 sm:grid-cols-5 gap-3" role="radiogroup" aria-label={`Foto de ${slot.label}`}>
+              {slot.kind === "background" && (
+                <label class="media-option">
+                  <input type="radio" name={`image:${slot.id}`} value="none" checked={current.image === null} class="sr-only" />
+                  <span class="flex aspect-square items-center justify-center bg-paper text-xs tracking-wider uppercase text-ink-soft">Sin foto</span>
+                </label>
+              )}
+              {library.map((item) => (
+                <label class="media-option" title={item.label}>
+                  <input type="radio" name={`image:${slot.id}`} value={item.ref} checked={current.image === item.ref} class="sr-only" />
+                  <img src={item.thumb} alt={item.label} loading="lazy" class:list={["aspect-square w-full", item.watercolor ? "object-contain bg-paper" : "object-cover"]} />
+                </label>
+              ))}
+            </div>
+
+            <label class="grid grid-cols-[10rem_1fr_3.5rem] items-center gap-3 text-sm">
+              <span class="text-xs tracking-wider uppercase text-ink-soft">Opacidad</span>
+              <input type="range" name={`opacity:${slot.id}`} min="0" max="100" step="5" value={current.opacity} data-output />
+              <output class="tabular-nums text-right">{current.opacity} %</output>
+            </label>
+
+            {slot.kind !== "illustration" && !slot.noVeil && (
+              <div>
+                <label class="grid grid-cols-[10rem_1fr_3.5rem] items-center gap-3 text-sm">
+                  <span class="text-xs tracking-wider uppercase text-ink-soft">{slot.kind === "hero" ? "Degradado" : "Velo"}</span>
+                  <input type="range" name={`veil:${slot.id}`} min="0" max="100" step="5" value={current.veil} data-output />
+                  <output class="tabular-nums text-right">{current.veil} %</output>
+                </label>
+                <p class="text-xs text-ink-soft mt-1">{veilHelp[slot.kind]}</p>
+              </div>
+            )}
+          </fieldset>
+        );
+      })
+    }
+
+    <fieldset class="border border-line bg-surface/50 p-5 flex flex-col gap-4">
+      <legend class="font-display italic text-xl text-ink px-2">Todas las fotos</legend>
+      <label class="grid grid-cols-[10rem_1fr_3.5rem] items-center gap-3 text-sm">
+        <span class="text-xs tracking-wider uppercase text-ink-soft">Saturación</span>
+        <input type="range" name="saturation" min="0" max="200" step="5" value={media.saturation} data-output />
+        <output class="tabular-nums text-right">{media.saturation} %</output>
+      </label>
+      <label class="grid grid-cols-[10rem_1fr_3.5rem] items-center gap-3 text-sm">
+        <span class="text-xs tracking-wider uppercase text-ink-soft">Brillo</span>
+        <input type="range" name="brightness" min="50" max="150" step="5" value={media.brightness} data-output />
+        <output class="tabular-nums text-right">{media.brightness} %</output>
+      </label>
+      <p class="text-xs text-ink-soft">100 % = sin cambios.</p>
+    </fieldset>
+
+    <fieldset class="border border-line bg-surface/50 p-5 flex flex-col gap-3">
+      <legend class="font-display italic text-xl text-ink px-2">Colores de la web</legend>
+      {
+        THEME_COLORS.map(([key, label, original]) => (
+          <div class="flex items-center gap-3 text-sm">
+            <input type="color" id={`color-${key}`} name={`color:${key}`} value={media.colors[key] ?? original} data-original={original} class="h-9 w-12 border border-line bg-surface" />
+            <label for={`color-${key}`} class="flex-1">
+              {label} <span class="text-ink-soft tabular-nums">(original {original})</span>
+            </label>
+            <button type="button" data-reset-color={key} class="text-[11px] tracking-wider uppercase text-ink-soft hover:text-accent border border-line px-3 py-1.5">
+              Original
+            </button>
+          </div>
+        ))
+      }
+      <p class="text-xs text-ink-soft">El texto que va encima de las fotos usa tonos más oscuros fijos para que se lea bien.</p>
+    </fieldset>
+
+    <div class="sticky bottom-0 bg-paper py-4 border-t border-line flex flex-wrap gap-4">
+      <button type="submit" class="border border-accent text-accent uppercase text-xs tracking-wider px-6 py-3 hover:bg-accent hover:text-surface transition-colors">
+        Guardar
+      </button>
+      <button type="submit" name="reset" value="1" class="text-xs tracking-wider uppercase text-ink-soft hover:text-accent px-2">
+        Volver a como venía
+      </button>
+    </div>
+  </form>
+</LayoutAdmin>
+
+<style>
+  .media-option {
+    cursor: pointer;
+    display: block;
+    border: 2px solid transparent;
+    outline: 1px solid var(--color-line);
+  }
+
+  .media-option:has(input:checked) {
+    border-color: var(--color-accent);
+    outline-color: var(--color-accent);
+  }
+
+  .media-option:has(input:focus-visible) {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+</style>
+
+<script>
+  // Muestra el valor de cada barra mientras se mueve y vuelve los colores al original.
+  document.querySelectorAll<HTMLInputElement>("input[data-output]").forEach((input) => {
+    const output = input.parentElement?.querySelector("output");
+    input.addEventListener("input", () => {
+      if (output) output.textContent = `${input.value} %`;
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-reset-color]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const input = document.getElementById(`color-${button.dataset.resetColor}`) as HTMLInputElement | null;
+      if (input?.dataset.original) input.value = input.dataset.original;
+    });
+  });
+</script>

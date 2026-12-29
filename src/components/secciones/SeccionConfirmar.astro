@@ -1,0 +1,41 @@
+---
+import FondoSeccion from "../FondoSeccion.astro";
+import { getTexts, withDeadline } from "../../lib/texts";
+import { getSlot } from "../../lib/sectionMedia";
+import { getForm } from "../../lib/rsvpForm";
+import FormularioConfirmacion from "../FormularioConfirmacion.tsx";
+
+
+const t = await getTexts(Astro.locals);
+const { settings, image } = await getSlot(Astro.locals, "confirmar");
+const formFields = await getForm(Astro.locals);
+const intro = withDeadline(t.confirmar.body, t.confirmar.bodyNoDeadline, t.confirmar.deadline);
+---
+
+<section
+  id="confirmar"
+  class:list={["min-h-[100svh] py-24 flex flex-col justify-center", image ? "parallax-section" : "bg-paper"]}
+>
+  <!-- Sin velo: la foto se ve tal cual. -->
+  <FondoSeccion image={image} opacity={settings.opacity} veil={false} />
+
+  <div class:list={["mx-auto w-full max-w-[46rem] px-6", { "parallax-content": image }]}>
+    <div class="text-center" data-reveal="title">
+      <p class="section-eyebrow">{t.confirmar.eyebrow}</p>
+      <h2 class="section-title">{t.confirmar.heading}</h2>
+      <p class="mx-auto mt-8 max-w-[34rem] italic text-ink-soft">{intro}</p>
+    </div>
+
+    <!-- La tarjeta tiene fondo propio: dentro, colores normales y sin halo. -->
+    <div class="rsvp-card" data-reveal="text" style="--reveal-delay: 120ms">
+      <FormularioConfirmacion
+        client:load
+        fields={formFields}
+        guestLabel={t.confirmar.guest}
+        submitLabel={t.confirmar.submit}
+        successText={t.confirmar.success}
+        errorText={t.confirmar.error}
+      />
+    </div>
+  </div>
+</section>

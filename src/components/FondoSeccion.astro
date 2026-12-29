@@ -1,0 +1,46 @@
+---
+import { Image } from "astro:assets";
+import type { ResolvedImage } from "../lib/sectionMedia";
+
+// Foto de fondo con parallax + velo. Si la sección no tiene foto no pinta nada.
+interface Props {
+  image: ResolvedImage | null;
+  /** 0–100 */
+  opacity: number;
+  /** En Inicio no hay velo claro: el degradado lo pone la propia sección. */
+  veil?: boolean;
+  /** 0–100. Sin valor, la intensidad la pone el CSS de /admin/secciones. */
+  veilOpacity?: number;
+  eager?: boolean;
+}
+
+const { image, opacity, veil = true, veilOpacity, eager = false } = Astro.props;
+const veilStyle = veilOpacity === undefined ? undefined : `opacity: ${veilOpacity / 100}`;
+const style = opacity < 100 ? `opacity: ${opacity / 100}` : undefined;
+const loading = eager ? "eager" : "lazy";
+---
+
+{
+  image && (
+    <>
+      <div class="parallax-bg-wrap" aria-hidden="true">
+        {image.type === "asset" ? (
+          <Image
+            src={image.meta}
+            alt=""
+            class="parallax-bg-img"
+            data-parallax-speed="bg"
+            loading={loading}
+            decoding="async"
+            widths={[640, 1024, 1600, 2560]}
+            sizes="100vw"
+            style={style}
+          />
+        ) : (
+          <img src={image.url} alt="" class="parallax-bg-img" data-parallax-speed="bg" loading={loading} decoding="async" style={style} />
+        )}
+      </div>
+      {veil && <div class="parallax-scrim" aria-hidden="true" style={veilStyle} />}
+    </>
+  )
+}

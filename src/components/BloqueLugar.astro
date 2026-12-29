@@ -1,0 +1,55 @@
+---
+import { Image } from "astro:assets";
+import type { ResolvedImage } from "../lib/sectionMedia";
+
+// Bloque «acuarela + datos del sitio» que comparten Ceremonia y Celebración.
+// En escritorio son dos columnas; con `mirrored` la acuarela pasa a la
+// derecha y el texto se alinea a la derecha, para hacer el zigzag.
+interface Props {
+  id: string;
+  eyebrow: string;
+  heading: string;
+  image: ResolvedImage | null;
+  /** 0–100 */
+  opacity: number;
+  imageAlt: string;
+  venue: string;
+  address: string;
+  time?: string;
+  mapQuery: string;
+  mapCta: string;
+  mirrored?: boolean;
+}
+
+const { id, eyebrow, heading, image, opacity, imageAlt, venue, address, time, mapQuery, mapCta, mirrored = false } = Astro.props;
+// Las acuarelas (PNG con transparencia) van con su forma; una foto se recorta
+// a 2:3 para que ocupe lo mismo que una acuarela.
+const isPhoto = image?.type === "url" || (image?.type === "asset" && image.meta.format !== "png");
+const style = opacity < 100 ? `opacity: ${opacity / 100}` : undefined;
+const mapsHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`;
+---
+
+<section id={id} class:list={["venue-section", { "venue-section--follow": mirrored }]}>
+  <div class:list={["venue", { "venue--mirrored": mirrored }]}>
+    <div class="venue-head" data-reveal="title">
+      <p class="section-eyebrow">{eyebrow}</p>
+      <h2 class="section-title">{heading}</h2>
+    </div>
+
+    <div class:list={["venue-img", { "venue-img--photo": isPhoto }]} data-reveal="image">
+      {
+        image?.type === "asset" && (
+          <Image src={image.meta} alt={imageAlt} widths={[480, 720, 1040]} sizes="(min-width: 768px) 520px, 86vw" loading="lazy" decoding="async" style={style} />
+        )
+      }
+      {image?.type === "url" && <img src={image.url} alt={imageAlt} loading="lazy" decoding="async" style={style} />}
+    </div>
+
+    <div class="venue-body" data-reveal="text">
+      <p class="venue-name">{venue}</p>
+      <p class="venue-address">{address}</p>
+      {time && <p class="venue-time">{time}</p>}
+      <a href={mapsHref} target="_blank" rel="noopener noreferrer" class="button-outline mt-10">{mapCta} →</a>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,48 @@
+---
+import FondoSeccion from "../FondoSeccion.astro";
+import type { CustomSection } from "../../lib/pageLayout";
+import { resolveImage } from "../../lib/sectionMedia";
+
+// Sección de texto añadida desde /admin/estructura: antetítulo, título, texto
+// (un párrafo por cada línea en blanco), botón opcional y foto de fondo opcional.
+interface Props {
+  id: string;
+  section: CustomSection;
+}
+
+const { id, section } = Astro.props;
+const text = (key: keyof CustomSection["texts"]) => section.texts[key];
+const image = await resolveImage(section.image);
+const paragraphs = text("body").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+const buttonText = text("buttonText");
+const buttonHref = text("buttonHref");
+const external = /^https?:/.test(buttonHref);
+---
+
+<section
+  id={id}
+  class:list={["py-28", section.background === "surface" ? "bg-surface" : "bg-paper", { "parallax-section": image }]}
+>
+  <FondoSeccion image={image} opacity={section.opacity} veilOpacity={section.veil} />
+
+  <div class:list={["mx-auto max-w-[46rem] px-6 text-center", { "parallax-content": image }]} data-reveal="text">
+    {text("eyebrow") && <p class="section-eyebrow">{text("eyebrow")}</p>}
+    {text("heading") && <h2 class="section-title">{text("heading")}</h2>}
+    {
+      paragraphs.map((paragraph) => (
+        <p class="mt-6 text-ink-soft leading-relaxed whitespace-pre-line">{paragraph}</p>
+      ))
+    }
+    {
+      buttonText && buttonHref && (
+        <a
+          href={buttonHref}
+          class="button-outline mt-10"
+          {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+        >
+          {buttonText}
+        </a>
+      )
+    }
+  </div>
+</section>

@@ -1,0 +1,169 @@
+---
+import LayoutAdmin from "../../layouts/LayoutAdmin.astro";
+import { getDb } from "../../lib/db";
+import { getForm } from "../../lib/rsvpForm";
+import { cellValue, loadRsvps, rsvpColumns } from "../../lib/rsvpData";
+
+export const prerender = false;
+
+const sql = getDb();
+const form = await getForm(Astro.locals);
+const rsvps = await loadRsvps(form);
+const columns = rsvpColumns(form, rsvps);
+const attendingCount = rsvps.filter((r) => r.attending === "yes").length;
+
+const cleared = Astro.url.searchParams.get("cleared");
+const respuestas = (n: number | string) => `${n} ${Number(n) === 1 ? "respuesta" : "respuestas"}`;
+const error = Astro.url.searchParams.get("error");
+const errorMessages: Record<string, string> = {
+  confirm: "No se ha borrado nada: hay que escribir BORRAR exactamente.",
+  changed: "No se ha borrado nada: han llegado respuestas nuevas desde que abriste la página. Revísalas y vuelve a intentarlo.",
+};
+
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Madrid" });
+}
+---
+
+<LayoutAdmin title="RSVPs">
+  {
+    !sql && (
+      <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">
+        Base de datos no configurada todavía.
+      </p>
+    )
+  }
+
+  {cleared && <p class="border border-accent text-accent text-sm px-4 py-3 mb-8" role="status">Borradas: {respuestas(cleared)}.</p>}
+  {error && errorMessages[error] && <p class="border border-accent text-accent text-sm px-4 py-3 mb-8" role="alert">{errorMessages[error]}</p>}
+
+  <div class="flex flex-wrap items-center justify-between gap-4 mb-8">
+    <p class="text-ink-soft">
+      {respuestas(rsvps.length)} {rsvps.length === 1 ? "recibida" : "recibidas"} · {attendingCount} {attendingCount === 1 ? "asistirá" : "asistirán"}.
+    </p>
+    <a
+      href="/api/admin/rsvps.xlsx"
+      class="border border-accent text-accent uppercase text-xs tracking-wider px-5 py-2.5 hover:bg-accent hover:text-surface transition-colors"
+    >
+      Exportar Excel
+    </a>
+  </div>
+
+  <p class="text-xs text-ink-soft mb-4">
+    Las columnas y sus títulos son los del <a href="/admin/formulario" class="underline hover:text-accent">formulario</a>.
+  </p>
+
+  <div class="overflow-x-auto border border-line">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="border-b border-line text-left">
+          <th class="px-3 py-2 text-[10px] tracking-wider uppercase text-ink-soft">Fecha</th>
+          {columns.map((column) => <th class="px-3 py-2 text-[10px] tracking-wider uppercase text-ink-soft">{column.title}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {
+          rsvps.map((r) => (
+            <tr class="border-b border-line last:border-0 align-top">
+              <td class="px-3 py-2 whitespace-nowrap text-ink-soft tabular-nums">{formatDate(r.created_at)}</td>
+              {columns.map((column) => (
+                <td class="px-3 py-2 text-ink-soft max-w-xs">{cellValue(column, r) || "—"}</td>
+              ))}
+            </tr>
+          ))
+        }
+        {
+          rsvps.length === 0 && (
+            <tr>
+              <td colspan={columns.length + 1} class="px-3 py-6 text-center text-ink-soft">
+                Todavía no hay respuestas.
+              </td>
+            </tr>
+          )
+        }
+      </tbody>
+    </table>
+  </div>
+
+  {
+    rsvps.length > 0 && (
+      <section class="mt-16 border border-accent/40 p-5" aria-labelledby="borrar-titulo">
+        <h2 id="borrar-titulo" class="text-xs tracking-wider uppercase text-accent mb-2">Borrar respuestas</h2>
+        <p class="text-sm text-ink-soft mb-4">
+          Borra todas las confirmaciones de la base de datos. El Excel se genera a partir de ellas, así que también saldrá
+          vacío. El formulario y el resto de la web no se tocan. No se puede deshacer: si las queréis conservar, exportad
+          antes el Excel.
+        </p>
+
+        <div data-clear-step="1">
+          <button type="button" data-clear-next class="admin-small-btn">Borrar todas las respuestas</button>
+        </div>
+
+        <div data-clear-step="2" hidden>
+          <p class="text-sm text-ink mb-3">
+            ¿Seguro? Se van a borrar <strong>{respuestas(rsvps.length)}</strong> para siempre.
+          </p>
+          <div class="flex gap-3">
+            <button type="button" data-clear-next class="admin-small-btn">Sí, quiero borrarlas</button>
+            <button type="button" data-clear-cancel class="admin-small-btn">Cancelar</button>
+          </div>
+        </div>
+
+        <form data-clear-step="3" hidden method="POST" action="/api/admin/rsvps-clear" class="flex flex-col gap-3">
+          <input type="hidden" name="expected" value={rsvps.length} />
+          <label class="flex flex-col gap-1 text-sm">
+            <span>Última confirmación: escribe <strong>BORRAR</strong> para borrar {rsvps.length === 1 ? "la respuesta" : `las ${rsvps.length} respuestas`}.</span>
+            <input
+              name="confirm"
+              autocomplete="off"
+              spellcheck="false"
+              data-clear-input
+              class="max-w-xs border border-line bg-paper px-3 py-2 text-ink focus:outline-accent"
+            />
+          </label>
+          <div class="flex gap-3">
+            <button
+              type="submit"
+              data-clear-submit
+              disabled
+              class="border border-accent bg-accent text-surface uppercase text-xs tracking-wider px-5 py-2.5 disabled:opacity-35 disabled:cursor-not-allowed"
+            >
+              Borrar definitivamente
+            </button>
+            <button type="button" data-clear-cancel class="admin-small-btn">Cancelar</button>
+          </div>
+        </form>
+      </section>
+    )
+  }
+</LayoutAdmin>
+
+<script>
+  // Tres pasos: botón → «¿seguro?» → escribir BORRAR. Cancelar vuelve al
+  // principio y vacía lo escrito. El servidor vuelve a comprobar la palabra.
+  const steps = Array.from(document.querySelectorAll<HTMLElement>("[data-clear-step]"));
+  const input = document.querySelector<HTMLInputElement>("[data-clear-input]");
+  const submit = document.querySelector<HTMLButtonElement>("[data-clear-submit]");
+
+  function show(step: number) {
+    steps.forEach((el) => (el.hidden = el.dataset.clearStep !== String(step)));
+    if (step === 3) input?.focus();
+  }
+
+  document.querySelectorAll("[data-clear-next]").forEach((button) =>
+    button.addEventListener("click", () => {
+      const current = Number(button.closest<HTMLElement>("[data-clear-step]")?.dataset.clearStep);
+      show(current + 1);
+    }),
+  );
+  document.querySelectorAll("[data-clear-cancel]").forEach((button) =>
+    button.addEventListener("click", () => {
+      if (input) input.value = "";
+      if (submit) submit.disabled = true;
+      show(1);
+    }),
+  );
+  input?.addEventListener("input", () => {
+    if (submit) submit.disabled = input.value.trim() !== "BORRAR";
+  });
+</script>

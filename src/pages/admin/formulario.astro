@@ -1,0 +1,31 @@
+---
+import LayoutAdmin from "../../layouts/LayoutAdmin.astro";
+import EditorFormulario from "../../components/EditorFormulario.tsx";
+import { getDb } from "../../lib/db";
+import { SLOT_COUNT, getForm } from "../../lib/rsvpForm";
+import { answersPerSlot, loadRsvps } from "../../lib/rsvpData";
+
+export const prerender = false;
+
+const saved = Astro.url.searchParams.get("saved") === "1";
+const invalid = Astro.url.searchParams.get("error") === "invalid";
+const form = await getForm(Astro.locals);
+const answers = answersPerSlot(await loadRsvps(form));
+---
+
+<LayoutAdmin title="Formulario">
+  {!getDb() && <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">Base de datos no configurada: no se puede guardar.</p>}
+  {saved && <p class="border border-accent text-accent text-sm px-4 py-3 mb-8" role="status">Guardado.</p>}
+  {invalid && <p class="border border-accent text-accent text-sm px-4 py-3 mb-8" role="alert">No se ha podido leer el formulario. Probad de nuevo.</p>}
+
+  <p class="text-ink-soft mb-4">
+    Preguntas del formulario de confirmación, en el orden en que aparecen. Hay {SLOT_COUNT} columnas reservadas: cada pregunta
+    ocupa una y la conserva aunque se cambie el orden o se quiten otras, así el Excel nunca se descoloca.
+  </p>
+  <p class="text-ink-soft mb-10 text-sm">
+    Nombre y asistencia son fijas: se puede cambiar su texto, pero no quitarlas. Si quitáis una pregunta con respuestas, esas
+    respuestas no se borran: siguen apareciendo en RSVPs y en el Excel.
+  </p>
+
+  <EditorFormulario client:load initial={form} answers={answers} slotCount={SLOT_COUNT} />
+</LayoutAdmin>
