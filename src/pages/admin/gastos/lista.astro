@@ -1,0 +1,23 @@
+---
+import LayoutAdmin from "../../../layouts/LayoutAdmin.astro";
+import EditorGastos from "../../../components/EditorGastos.tsx";
+import { getDb } from "../../../lib/db";
+import { loadExpensesState } from "../../../lib/expensesDb";
+
+export const prerender = false;
+
+const canSave = getDb() !== null;
+const state = await loadExpensesState();
+---
+
+<LayoutAdmin title="Gastos y pagos">
+  {!canSave && <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">Base de datos no configurada: no se puede guardar.</p>}
+
+  <p class="text-ink-soft mb-10">
+    Cada gasto con su importe y sus pagos: la señal, el segundo pago, el resto… Marcad cada pago como hecho cuando lo paguéis. Los de
+    precio por invitado (catering, bebida) se recalculan solos con
+    la <a href="/admin/invitados/lista" class="underline hover:text-accent">lista de invitados</a>.
+  </p>
+
+  <EditorGastos client:load initial={state} canSave={canSave} />
+</LayoutAdmin>

@@ -1,0 +1,17 @@
+---
+import LayoutAdmin from "../../../layouts/LayoutAdmin.astro";
+import TarjetaAdmin from "../../../components/TarjetaAdmin.astro";
+import { ADMIN_AREAS } from "../../../lib/adminNav";
+
+export const prerender = false;
+
+const gastos = ADMIN_AREAS.find((area) => area.id === "gastos")!;
+---
+
+<LayoutAdmin title="Gastos">
+  <p class="text-ink-soft mb-8">El presupuesto de la boda, lo que cuesta cada cosa, lo que ya habéis pagado y lo que queda.</p>
+
+  <div class="grid gap-4 sm:grid-cols-2">
+    {gastos.pages!.map((page) => <TarjetaAdmin label={page.label} description={page.description} href={page.href} />)}
+  </div>
+</LayoutAdmin>

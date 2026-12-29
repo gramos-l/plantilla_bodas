@@ -49,7 +49,17 @@ export const ADMIN_AREAS: AdminArea[] = [
       { href: "/admin/invitados/mesas", label: "Mesas", description: "Crear las mesas, cada una con sus sitios, y sentar a cada invitado." },
     ],
   },
-  { id: "gastos", label: "Gastos", description: "Calculadora de gastos: presupuesto, pagos y lo que queda por pagar.", soon: true },
+  {
+    id: "gastos",
+    label: "Gastos",
+    description: "Presupuesto por categorías, gastos con sus pagos y lo que queda por pagar.",
+    href: "/admin/gastos",
+    pages: [
+      { href: "/admin/gastos/resumen", label: "Resumen", description: "Cuánto lleváis gastado y pagado, cada categoría frente a su presupuesto, próximos pagos y coste por invitado." },
+      { href: "/admin/gastos/lista", label: "Gastos y pagos", description: "Cada gasto con su proveedor y sus pagos (señal, resto...). También desde Excel." },
+      { href: "/admin/gastos/presupuesto", label: "Presupuesto", description: "El presupuesto total y cuánto le dais a cada categoría." },
+    ],
+  },
   { id: "ceremonia", label: "Ceremonia", description: "Organización de la ceremonia: lugar, horarios, lecturas y música.", soon: true },
   { id: "celebracion", label: "Celebración", description: "Organización del convite: lugar, menú, proveedores y horarios.", soon: true },
 ];

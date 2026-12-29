@@ -47,9 +47,18 @@ test("Invitados: portada del área, Lista y Mesas", () => {
   assert.equal(N.pageOf("/admin/invitados/mesas/")?.label, "Mesas");
 });
 
-test("áreas pendientes: Gastos, Ceremonia, Celebración, sin enlace", () => {
+test("Gastos: portada del área, Resumen, Gastos y pagos, Presupuesto", () => {
+  const area = N.ADMIN_AREAS.find((a) => a.id === "gastos");
+  assert.equal(area.soon, undefined);
+  assert.equal(area.href, "/admin/gastos");
+  assert.deepEqual(area.pages.map((p) => p.href), ["/admin/gastos/resumen", "/admin/gastos/lista", "/admin/gastos/presupuesto"]);
+  assert.equal(N.pageOf("/admin/gastos"), undefined);
+  assert.equal(N.pageOf("/admin/gastos/lista")?.label, "Gastos y pagos");
+});
+
+test("áreas pendientes: Ceremonia, Celebración, sin enlace", () => {
   const soon = N.ADMIN_AREAS.filter((a) => a.soon);
-  assert.deepEqual(soon.map((a) => a.id), ["gastos", "ceremonia", "celebracion"]);
+  assert.deepEqual(soon.map((a) => a.id), ["ceremonia", "celebracion"]);
   for (const area of soon) assert.equal(area.href, undefined);
   const ids = N.ADMIN_AREAS.map((a) => a.id);
   assert.equal(new Set(ids).size, ids.length, "ids únicos");

@@ -1,0 +1,159 @@
+---
+import LayoutAdmin from "../../../layouts/LayoutAdmin.astro";
+import { getDb } from "../../../lib/db";
+import { expenseTotal, formatDate, formatMoney, summarize } from "../../../lib/expenses";
+import { loadExpensesState } from "../../../lib/expensesDb";
+
+export const prerender = false;
+
+// Solo lectura: se calcula en el servidor, sin JavaScript en el navegador.
+const { categories, expenses, totalBudgetCents, guestCount } = await loadExpensesState();
+const s = summarize(categories, expenses, guestCount, totalBudgetCents);
+
+// Barra de cada categoría: pagado y comprometido sobre el máximo entre presupuesto y comprometido.
+const bar = (part: number, whole: number) => (whole > 0 ? `${Math.min(100, (part / whole) * 100).toFixed(1)}%` : "0%");
+const perGuest = expenses.filter((e) => e.pricing === "per_guest");
+const overdue = s.upcoming.filter((u) => u.overdue);
+const upcoming = s.upcoming.filter((u) => !u.overdue).slice(0, 10);
+const categoryName = new Map(categories.map((c) => [c.id, c.name]));
+const leftCents = s.totalBudgetCents - s.committedCents;
+---
+
+<LayoutAdmin title="Resumen de gastos">
+  {!getDb() && <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">Base de datos no configurada todavía.</p>}
+
+  <dl class="grid grid-cols-2 sm:grid-cols-4 gap-px bg-line border border-line mb-3">
+    <div class="bg-paper px-4 py-3">
+      <dt class="text-xs tracking-wider uppercase text-ink-soft">Presupuesto</dt>
+      <dd class="font-display italic text-xl tabular-nums">{s.totalBudgetCents > 0 ? formatMoney(s.totalBudgetCents) : "—"}</dd>
+    </div>
+    <div class="bg-paper px-4 py-3">
+      <dt class="text-xs tracking-wider uppercase text-ink-soft">Comprometido</dt>
+      <dd class="font-display italic text-xl tabular-nums">{formatMoney(s.committedCents)}</dd>
+    </div>
+    <div class="bg-paper px-4 py-3">
+      <dt class="text-xs tracking-wider uppercase text-ink-soft">Pagado</dt>
+      <dd class="font-display italic text-xl tabular-nums">{formatMoney(s.paidCents)}</dd>
+    </div>
+    <div class="bg-paper px-4 py-3">
+      <dt class="text-xs tracking-wider uppercase text-ink-soft">Pendiente</dt>
+      <dd class="font-display italic text-xl tabular-nums">{formatMoney(s.pendingCents)}</dd>
+    </div>
+  </dl>
+  <p class="text-sm text-ink-soft mb-10">
+    {
+      s.totalBudgetCents > 0 &&
+        (leftCents >= 0 ? (
+          <>Os quedan {formatMoney(leftCents)} del presupuesto sin comprometer.</>
+        ) : (
+          <strong class="text-accent">Os pasáis del presupuesto en {formatMoney(-leftCents)}.</strong>
+        ))
+    }
+    {s.totalBudgetCents === 0 && <>Sin presupuesto total: ponedlo en <a href="/admin/gastos/presupuesto" class="underline hover:text-accent">Presupuesto</a>.</>}
+    {s.unscheduledCents > 0 && <> De lo pendiente, {formatMoney(s.unscheduledCents)} no tiene ningún pago apuntado.</>}
+  </p>
+
+  {
+    overdue.length > 0 && (
+      <section class="border border-accent p-5 mb-10">
+        <h2 class="font-display italic text-xl text-accent mb-3">Pagos vencidos</h2>
+        <ul class="divide-y divide-line">
+          {overdue.map(({ expense, payment }) => (
+            <li class="flex flex-wrap justify-between gap-2 py-2 text-sm">
+              <span>
+                {expense.concept}
+                {payment.note && <span class="text-ink-soft"> · {payment.note}</span>}
+              </span>
+              <span class="tabular-nums text-accent">{formatMoney(payment.amountCents)} · {formatDate(payment.dueDate)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
+
+  <section class="mb-10">
+    <h2 class="font-display italic text-xl mb-3">Próximos pagos</h2>
+    {
+      upcoming.length === 0 ? (
+        <p class="text-sm text-ink-soft">No hay pagos pendientes con fecha.</p>
+      ) : (
+        <ul class="border border-line divide-y divide-line">
+          {upcoming.map(({ expense, payment }) => (
+            <li class="flex flex-wrap justify-between gap-2 px-4 py-2 text-sm">
+              <span>
+                {expense.concept}
+                <span class="text-ink-soft">
+                  {expense.categoryId !== null && ` · ${categoryName.get(expense.categoryId) ?? ""}`}
+                  {payment.note && ` · ${payment.note}`}
+                </span>
+              </span>
+              <span class="tabular-nums">
+                {formatMoney(payment.amountCents)} <span class="text-ink-soft">· {formatDate(payment.dueDate)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </section>
+
+  <section class="mb-10">
+    <h2 class="font-display italic text-xl mb-1">Por categoría</h2>
+    <p class="text-xs text-ink-soft mb-4">Barra oscura: pagado. Barra clara: comprometido. La raya marca el presupuesto de la categoría.</p>
+    {s.categories.length === 0 && <p class="text-sm text-ink-soft">Todavía no hay categorías ni gastos.</p>}
+    <ul class="flex flex-col gap-4">
+      {
+        s.categories.map((c) => {
+          const scale = Math.max(c.budgetCents, c.committedCents);
+          const over = c.overBudgetCents > 0;
+          return (
+            <li>
+              <div class="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                <span class="font-display italic text-base">{c.category?.name ?? "Sin categoría"}</span>
+                <span class:list={["tabular-nums text-xs", over ? "text-accent font-semibold" : "text-ink-soft"]}>
+                  {formatMoney(c.committedCents)}
+                  {c.budgetCents > 0 && ` de ${formatMoney(c.budgetCents)}`}
+                  {over && ` · +${formatMoney(c.overBudgetCents)}`}
+                  {c.pendingCents > 0 && ` · pendiente ${formatMoney(c.pendingCents)}`}
+                </span>
+              </div>
+              <div class="relative h-2 mt-1 bg-line/60" aria-hidden="true">
+                <div class:list={["absolute inset-y-0 left-0", over ? "bg-accent/40" : "bg-ink/20"]} style={{ width: bar(c.committedCents, scale) }} />
+                <div class:list={["absolute inset-y-0 left-0", over ? "bg-accent" : "bg-ink/70"]} style={{ width: bar(c.paidCents, scale) }} />
+                {c.budgetCents > 0 && over && <div class="absolute -inset-y-1 w-px bg-ink" style={{ left: bar(c.budgetCents, scale) }} />}
+              </div>
+            </li>
+          );
+        })
+      }
+    </ul>
+  </section>
+
+  <section class="mb-10">
+    <h2 class="font-display italic text-xl mb-3">Coste por invitado</h2>
+    {
+      guestCount === 0 ? (
+        <p class="text-sm text-ink-soft">
+          Hace falta la <a href="/admin/invitados/lista" class="underline hover:text-accent">lista de invitados</a> para calcularlo.
+        </p>
+      ) : (
+        <div class="flex flex-col gap-2 text-sm">
+          <p>
+            <span class="font-display italic text-2xl tabular-nums">{formatMoney(s.costPerGuestCents ?? 0)}</span>
+            <span class="text-ink-soft"> por invitado: {formatMoney(s.committedCents)} entre {guestCount} {guestCount === 1 ? "invitado" : "invitados"} de la lista.</span>
+          </p>
+          {perGuest.length > 0 && (
+            <ul class="text-ink-soft">
+              {perGuest.map((e) => (
+                <li class="tabular-nums">
+                  {e.concept}: {formatMoney(e.unitCents)} × {guestCount} = {formatMoney(expenseTotal(e, guestCount))}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )
+    }
+  </section>
+</LayoutAdmin>

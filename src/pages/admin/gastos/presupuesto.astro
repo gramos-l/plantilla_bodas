@@ -1,0 +1,31 @@
+---
+import LayoutAdmin from "../../../layouts/LayoutAdmin.astro";
+import EditorPresupuesto from "../../../components/EditorPresupuesto.tsx";
+import { getDb } from "../../../lib/db";
+import { expenseTotal } from "../../../lib/expenses";
+import { loadExpensesState } from "../../../lib/expensesDb";
+
+export const prerender = false;
+
+const canSave = getDb() !== null;
+const { categories, expenses, totalBudgetCents, guestCount } = await loadExpensesState();
+const committed: Record<number, number> = {};
+for (const e of expenses) {
+  if (e.categoryId !== null) committed[e.categoryId] = (committed[e.categoryId] ?? 0) + expenseTotal(e, guestCount);
+}
+---
+
+<LayoutAdmin title="Presupuesto">
+  {!canSave && <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">Base de datos no configurada: no se puede guardar.</p>}
+
+  <p class="text-ink-soft mb-4">
+    Cuánto queréis gastar en total y cuánto le dais a cada categoría. Al lado de cada una sale lo que ya lleváis
+    en <a href="/admin/gastos/lista" class="underline hover:text-accent">gastos</a>; si se pasa, se marca en rojo.
+  </p>
+  <p class="text-ink-soft text-sm mb-10">
+    Los importes se escriben como 1500, 1.500 o 1.500,50. Una categoría sin presupuesto también vale. Borrar una categoría no borra
+    sus gastos: quedan en «Sin categoría».
+  </p>
+
+  <EditorPresupuesto client:load initialTotalCents={totalBudgetCents} initialCategories={categories} committed={committed} canSave={canSave} />
+</LayoutAdmin>
