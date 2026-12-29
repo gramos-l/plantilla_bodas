@@ -27,3 +27,5 @@ pnpm-debug.log*
 .env*
 .claude/settings.local.json
 /fotos
+# Plantilla de variables (sin valores): sí va al repositorio.
+!.env.example
