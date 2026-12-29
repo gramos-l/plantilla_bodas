@@ -1,0 +1,17 @@
+---
+import LayoutAdmin from "../../../layouts/LayoutAdmin.astro";
+import TarjetaAdmin from "../../../components/TarjetaAdmin.astro";
+import { ADMIN_AREAS } from "../../../lib/adminNav";
+
+export const prerender = false;
+
+const invitados = ADMIN_AREAS.find((area) => area.id === "invitados")!;
+---
+
+<LayoutAdmin title="Invitados">
+  <p class="text-ink-soft mb-8">La lista de invitados de los novios y cómo se sientan en el banquete.</p>
+
+  <div class="grid gap-4 sm:grid-cols-2">
+    {invitados.pages!.map((page) => <TarjetaAdmin label={page.label} description={page.description} href={page.href} />)}
+  </div>
+</LayoutAdmin>

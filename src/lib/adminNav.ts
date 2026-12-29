@@ -39,7 +39,16 @@ export const ADMIN_AREAS: AdminArea[] = [
       { href: "/admin/rsvps", label: "RSVPs", description: "Ver quién ha confirmado asistencia, exportar a Excel y borrar respuestas." },
     ],
   },
-  { id: "invitados", label: "Invitados", description: "Lista de invitados, mesas y estado de cada invitación.", soon: true },
+  {
+    id: "invitados",
+    label: "Invitados",
+    description: "Lista de invitados (también desde Excel) y reparto en mesas.",
+    href: "/admin/invitados",
+    pages: [
+      { href: "/admin/invitados/lista", label: "Lista de invitados", description: "Subir el Excel de invitados, buscarlos, añadirlos o corregirlos." },
+      { href: "/admin/invitados/mesas", label: "Mesas", description: "Crear las mesas, cada una con sus sitios, y sentar a cada invitado." },
+    ],
+  },
   { id: "gastos", label: "Gastos", description: "Calculadora de gastos: presupuesto, pagos y lo que queda por pagar.", soon: true },
   { id: "ceremonia", label: "Ceremonia", description: "Organización de la ceremonia: lugar, horarios, lecturas y música.", soon: true },
   { id: "celebracion", label: "Celebración", description: "Organización del convite: lugar, menú, proveedores y horarios.", soon: true },

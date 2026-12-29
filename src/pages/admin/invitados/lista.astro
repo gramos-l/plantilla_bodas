@@ -1,0 +1,24 @@
+---
+import LayoutAdmin from "../../../layouts/LayoutAdmin.astro";
+import EditorInvitados from "../../../components/EditorInvitados.tsx";
+import { getDb } from "../../../lib/db";
+import { loadGuests, loadTables } from "../../../lib/guestsDb";
+
+export const prerender = false;
+
+const canSave = getDb() !== null;
+const guests = await loadGuests();
+const tables = await loadTables();
+---
+
+<LayoutAdmin title="Lista de invitados">
+  {!canSave && <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">Base de datos no configurada: no se puede guardar.</p>}
+
+  <p class="text-ink-soft mb-10">
+    Vuestra lista de invitados. Es independiente de las respuestas del <a href="/admin/rsvps" class="underline hover:text-accent">formulario</a>:
+    aquí está todo el que invitáis, confirme o no. La mesa de cada uno se elige
+    en <a href="/admin/invitados/mesas" class="underline hover:text-accent">Mesas</a>.
+  </p>
+
+  <EditorInvitados client:load initial={guests} tables={tables} canSave={canSave} />
+</LayoutAdmin>

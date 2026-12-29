@@ -1,0 +1,27 @@
+---
+import LayoutAdmin from "../../../layouts/LayoutAdmin.astro";
+import EditorMesas from "../../../components/EditorMesas.tsx";
+import { getDb } from "../../../lib/db";
+import { loadGuests, loadTables } from "../../../lib/guestsDb";
+
+export const prerender = false;
+
+const canSave = getDb() !== null;
+const guests = await loadGuests();
+const tables = await loadTables();
+---
+
+<LayoutAdmin title="Mesas">
+  {!canSave && <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">Base de datos no configurada: no se puede guardar.</p>}
+
+  <p class="text-ink-soft mb-4">
+    Cada mesa con sus sitios: podéis tener mesas de 8, de 10, una presidencial de 4... Elegid en qué mesa va cada invitado; si una
+    mesa se pasa de sitios, se marca en rojo.
+  </p>
+  <p class="text-ink-soft text-sm mb-10">
+    Los cambios no se guardan hasta pulsar «Guardar». Borrar una mesa no borra a sus invitados: vuelven a «Sin mesa». Un * junto al
+    nombre indica alergias o notas.
+  </p>
+
+  <EditorMesas client:load initialTables={tables} initialGuests={guests} canSave={canSave} />
+</LayoutAdmin>
