@@ -1,0 +1,28 @@
+---
+// Tarjeta de la portada del panel y de cada área. Sin href, se muestra
+// apagada con «Próximamente» (un área que aún no está hecha).
+interface Props {
+  label: string;
+  description: string;
+  href?: string;
+}
+
+const { label, description, href } = Astro.props;
+---
+
+{
+  href ? (
+    <a href={href} class="block border border-line bg-surface p-6 hover:border-accent transition-colors">
+      <p class="font-display italic text-xl text-ink mb-2">{label}</p>
+      <p class="text-sm text-ink-soft">{description}</p>
+    </a>
+  ) : (
+    <div class="block border border-dashed border-line p-6 opacity-70" aria-disabled="true">
+      <p class="font-display italic text-xl text-ink mb-2">
+        {label}
+        <span class="ml-2 align-middle not-italic font-sans text-[10px] tracking-wider uppercase text-ink-soft">Próximamente</span>
+      </p>
+      <p class="text-sm text-ink-soft">{description}</p>
+    </div>
+  )
+}

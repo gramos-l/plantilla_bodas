@@ -1,0 +1,17 @@
+---
+import LayoutAdmin from "../../layouts/LayoutAdmin.astro";
+import TarjetaAdmin from "../../components/TarjetaAdmin.astro";
+import { ADMIN_AREAS } from "../../lib/adminNav";
+
+export const prerender = false;
+
+const web = ADMIN_AREAS.find((area) => area.id === "web")!;
+---
+
+<LayoutAdmin title="Web">
+  <p class="text-ink-soft mb-8">Lo que ven los invitados: textos, secciones, fotos y formulario, y las respuestas que llegan.</p>
+
+  <div class="grid gap-4 sm:grid-cols-2">
+    {web.pages!.map((page) => <TarjetaAdmin label={page.label} description={page.description} href={page.href} />)}
+  </div>
+</LayoutAdmin>
