@@ -26,7 +26,8 @@ function crc32(data: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-function zip(files: Array<{ name: string; content: string }>): Uint8Array<ArrayBuffer> {
+/** Empaqueta archivos de texto en un ZIP (exportado también para los tests del lector). */
+export function zip(files: Array<{ name: string; content: string }>): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -107,7 +108,28 @@ function cell(ref: string, value: string, style: number) {
   return `<c r="${ref}" t="inlineStr"${style ? ` s="${style}"` : ""}><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`;
 }
 
-export function buildXlsx(sheetName: string, header: string[], rows: string[][]): Uint8Array<ArrayBuffer> {
+// Hasta la fila 1000, para que el desplegable siga en las filas que se añadan.
+// La lista va en la propia fórmula ("a,b,c"): Excel la limita a 255 caracteres
+// y no admite comas dentro de un valor.
+function dataValidations(lists: NonNullable<XlsxOptions["lists"]>): string {
+  if (lists.length === 0) return "";
+  const items = lists.map(({ column, values }) => {
+    const letter = columnLetter(column);
+    const formula = values.map((v) => v.replace(/[,"]/g, " ")).join(",").slice(0, 255);
+    return `<dataValidation type="list" allowBlank="1" showErrorMessage="0" sqref="${letter}2:${letter}1000"><formula1>"${escapeXml(formula)}"</formula1></dataValidation>`;
+  });
+  return `<dataValidations count="${items.length}">${items.join("")}</dataValidations>`;
+}
+
+export interface XlsxOptions {
+  /**
+   * Desplegables: en las filas de datos de esa columna (índice desde 0), Excel
+   * ofrece estos valores. Es una ayuda, no un bloqueo: se puede escribir otro.
+   */
+  lists?: Array<{ column: number; values: string[] }>;
+}
+
+export function buildXlsx(sheetName: string, header: string[], rows: string[][], options: XlsxOptions = {}): Uint8Array<ArrayBuffer> {
   // Ancho de cada columna según su texto más largo (con tope), en caracteres.
   const widths = header.map((title, i) => {
     const longest = Math.max(title.length, ...rows.map((row) => Math.max(...(row[i] ?? "").split("\n").map((line) => line.length))));
@@ -122,7 +144,7 @@ export function buildXlsx(sheetName: string, header: string[], rows: string[][])
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
 <cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>
-<sheetData>${sheetRows}</sheetData>
+<sheetData>${sheetRows}</sheetData>${dataValidations(options.lists ?? [])}
 </worksheet>`;
 
   // Estilos: 0 normal, 1 cabecera en negrita, 2 texto con ajuste de línea arriba.
