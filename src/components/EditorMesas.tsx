@@ -27,6 +27,20 @@ const clamp = (n: number) => Math.min(MAX_SEATS, Math.max(MIN_SEATS, Math.round(
 
 const inputClass = "border border-line bg-paper px-3 py-2 text-sm text-ink";
 
+/**
+ * Menús que no son el normal, para el resumen de cada mesa: «2 Vegetariano · 1 Infantil».
+ * «Adulto» y vacío no se cuentan: es lo que lleva casi todo el mundo.
+ */
+function menuSummary(guests: Guest[]): string {
+  const counts = new Map<string, number>();
+  for (const { menu } of guests) {
+    const name = menu.trim();
+    if (!name || name.toLowerCase() === "adulto") continue;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return [...counts].map(([name, n]) => `${n} ${name}`).join(" · ");
+}
+
 export default function EditorMesas({ initialTables, initialGuests, canSave }: Props) {
   const [guests, setGuests] = useState<Guest[]>(initialGuests);
   const [tables, setTables] = useState<DraftTable[]>(toDraft(initialTables));
@@ -63,6 +77,7 @@ export default function EditorMesas({ initialTables, initialGuests, canSave }: P
   const groups = [...new Set(unseated.map((g) => g.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
   const visibleUnseated = group ? unseated.filter((g) => g.group === group) : unseated;
   const totalSeats = tables.reduce((sum, t) => sum + t.seats, 0);
+  const overTables = tables.filter((t) => (guestsAt.get(t.key)?.length ?? 0) > t.seats);
 
   const updateTable = (key: string, patch: Partial<DraftTable>) => {
     setTables((all) => all.map((t) => (t.key === key ? { ...t, ...patch } : t)));
@@ -147,11 +162,64 @@ export default function EditorMesas({ initialTables, initialGuests, canSave }: P
 
   return (
     <div className="flex flex-col gap-8">
-      <p className="text-sm text-ink-soft">
-        {plural(tables.length, "mesa", "mesas")} · {plural(totalSeats, "sitio", "sitios")} · {plural(guests.length, "invitado", "invitados")} ·{" "}
-        <span className={unseated.length > 0 ? "text-accent" : ""}>{unseated.length} sin sentar</span>
-        {totalSeats < guests.length && tables.length > 0 && <> · <strong className="text-accent">faltan {guests.length - totalSeats} sitios</strong></>}
-      </p>
+      {/* ---------- Resumen: solo lectura, refleja también los cambios sin guardar ---------- */}
+      <section aria-labelledby="resumen-mesas" className="border border-line bg-surface/50 p-5 flex flex-col gap-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="resumen-mesas" className="font-display italic text-xl">Resumen</h2>
+          {dirty && <span className="text-xs text-accent">Incluye cambios sin guardar</span>}
+        </div>
+
+        <p className="text-sm text-ink-soft">
+          {plural(tables.length, "mesa", "mesas")} · {plural(totalSeats, "sitio", "sitios")} · {plural(guests.length, "invitado", "invitados")} ·{" "}
+          <span className={unseated.length > 0 ? "text-accent" : ""}>{unseated.length} sin sentar</span>
+          {totalSeats < guests.length && tables.length > 0 && <> · <strong className="text-accent">faltan {guests.length - totalSeats} sitios</strong></>}
+          {overTables.length > 0 && <> · <strong className="text-accent">{plural(overTables.length, "mesa se pasa", "mesas se pasan")} de sitios</strong></>}
+        </p>
+
+        {tables.length === 0 ? (
+          <p className="text-sm text-ink-soft">Todavía no hay mesas. Añadidlas más abajo.</p>
+        ) : (
+          <ol className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+            {tables.map((table) => {
+              const seated = guestsAt.get(table.key) ?? [];
+              const over = seated.length > table.seats;
+              const special = menuSummary(seated);
+              return (
+                <li key={table.key} className="flex flex-col gap-1 border-t border-line pt-2">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="font-display italic text-ink">{table.name || "Sin nombre"}</span>
+                    <span className={`text-xs tabular-nums whitespace-nowrap ${over ? "text-accent font-semibold" : "text-ink-soft"}`}>
+                      {seated.length}/{table.seats}
+                      {over ? ` · sobran ${seated.length - table.seats}` : seated.length === table.seats ? " · llena" : ""}
+                    </span>
+                  </div>
+                  {seated.length === 0 ? (
+                    <p className="text-xs text-ink-soft">Vacía.</p>
+                  ) : (
+                    <p className="text-sm text-ink leading-snug">
+                      {seated.map((guest, i) => (
+                        <span key={guest.id}>
+                          {guest.name}
+                          {guest.allergies && <span className="text-accent" title={guest.allergies}>*</span>}
+                          {i < seated.length - 1 && ", "}
+                        </span>
+                      ))}
+                    </p>
+                  )}
+                  {special && <p className="text-xs text-ink-soft">{special}</p>}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+
+        {unseated.length > 0 && tables.length > 0 && (
+          <p className="text-sm border-t border-line pt-3">
+            <span className="text-accent">Sin mesa ({unseated.length}):</span>{" "}
+            <span className="text-ink-soft">{unseated.map((g) => g.name).join(", ")}</span>
+          </p>
+        )}
+      </section>
 
       {/* ---------- Mesas ---------- */}
       <div className="grid gap-4 sm:grid-cols-2">
