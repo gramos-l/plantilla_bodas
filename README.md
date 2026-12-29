@@ -12,13 +12,26 @@ npm run dev
 npm test
 ```
 
+## Base de datos (Prisma Postgres)
+
+La web usa Postgres con el driver [`postgres`](https://github.com/porsager/postgres) y SQL
+directo (sin ORM). En producción, Prisma Postgres:
+
+1. En Vercel, en el proyecto: **Storage → Marketplace → Prisma Postgres → Create**, y
+   conectarlo al proyecto. Eso añade las variables de entorno.
+2. Comprobar que `DATABASE_URL` es la conexión directa (`postgres://...`), no la de
+   Accelerate (`prisma+postgres://...`). Si no, copiar la directa a `DATABASE_URL`.
+3. Crear las tablas ejecutando los scripts de `db/` en orden (001, 002, 003, 004), por
+   ejemplo con `psql "$DATABASE_URL" -f db/001_rsvps.sql` o desde la consola de Prisma.
+
+Sirve cualquier otro Postgres: solo cambia `DATABASE_URL`.
+
 ## Variables de entorno
 
-Copia `.env.example` a `.env.local` y rellena:
+Copia `.env.example` a `.env.local` (o `vercel env pull .env.local`) y rellena:
 
-- `DATABASE_URL`: base de datos Postgres (Neon). Sin ella la web funciona con los textos
-  por defecto, pero el panel no puede guardar nada ni el formulario recibir respuestas.
-  Las tablas se crean con los scripts de `db/`, en orden.
+- `DATABASE_URL`: conexión a Postgres. Sin ella la web funciona con los textos por
+  defecto, pero el panel no puede guardar nada ni el formulario recibir respuestas.
 - `BLOB_READ_WRITE_TOKEN`: Vercel Blob, para subir fotos desde el panel.
 - `ADMIN_PASSWORD`: contraseña para entrar en `/admin`.
 - `ADMIN_SESSION_SECRET`: secreto aleatorio para firmar la cookie de sesión del admin.

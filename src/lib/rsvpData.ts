@@ -61,7 +61,7 @@ export function rowFromDb(row: Record<string, unknown>, form: FormField[]): Rsvp
   const created = row.created_at;
   return {
     id: String(row.id),
-    // El driver de Neon devuelve Date; se guarda como ISO para que sea estable.
+    // El driver de Postgres devuelve Date; se guarda como ISO para que sea estable.
     created_at: created instanceof Date ? created.toISOString() : String(created),
     lang: String(row.lang),
     name: String(row.name ?? ""),

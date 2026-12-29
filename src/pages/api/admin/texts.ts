@@ -25,16 +25,17 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
   // Los textos en inglés de cuando la web tenía dos idiomas ya no se usan.
   deletes.push(...Object.keys(await getSiteContent(locals)).filter((key) => key.startsWith("text:en:")));
 
-  await sql.transaction((tx) => [
-    tx`delete from site_content where key = any(${deletes})`,
-    ...upserts.map(
-      ([key, value]) => tx`
+  // Todo o nada: si falla un guardado, no queda la mitad de los textos cambiada.
+  await sql.begin(async (tx) => {
+    await tx`delete from site_content where key = any(${deletes})`;
+    for (const [key, value] of upserts) {
+      await tx`
         insert into site_content (key, value, updated_at)
         values (${key}, ${value}, now())
         on conflict (key) do update set value = excluded.value, updated_at = now()
-      `,
-    ),
-  ]);
+      `;
+    }
+  });
 
   return redirect("/admin/textos?saved=1");
 };
