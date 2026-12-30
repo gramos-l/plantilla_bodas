@@ -11,10 +11,13 @@ import {
   MAX_CATEGORIES,
   MAX_CENTS,
   MAX_EXPENSES,
+  MAX_PAYERS,
   expensesWithoutDuplicates,
+  findPayer,
   type Expense,
   type ExpenseCategory,
   type ExpenseInput,
+  type Payer,
   type Payment,
 } from "./expenses";
 
@@ -38,12 +41,18 @@ export async function loadExpenses(): Promise<Expense[]> {
   `;
   const payments = await sql<Array<Payment & { expenseId: number }>>`
     select expense_id as "expenseId", amount_cents::float8 as "amountCents",
-      to_char(due_date, 'YYYY-MM-DD') as "dueDate", paid, note
+      to_char(due_date, 'YYYY-MM-DD') as "dueDate", paid, note, payer_id as "payerId"
     from expense_payments order by position, id
   `;
   const byExpense = new Map<number, Payment[]>();
   for (const { expenseId, ...payment } of payments) byExpense.set(expenseId, [...(byExpense.get(expenseId) ?? []), payment]);
   return expenses.map((e) => ({ ...e, payments: byExpense.get(e.id) ?? [] }));
+}
+
+export async function loadPayers(): Promise<Payer[]> {
+  const sql = getDb();
+  if (!sql) return [];
+  return sql<Payer[]>`select id, name from expense_payers order by position, id`;
 }
 
 export async function loadBudget(): Promise<number> {
@@ -68,13 +77,25 @@ export async function countGuests(): Promise<number> {
 
 /** Todo lo que necesitan las páginas de Gastos. */
 export async function loadExpensesState() {
-  const [categories, expenses, totalBudgetCents, guestCount] = await Promise.all([loadCategories(), loadExpenses(), loadBudget(), countGuests()]);
-  return { categories, expenses, totalBudgetCents, guestCount };
+  const [categories, expenses, totalBudgetCents, guestCount, payers] = await Promise.all([
+    loadCategories(),
+    loadExpenses(),
+    loadBudget(),
+    countGuests(),
+    loadPayers(),
+  ]);
+  return { categories, expenses, totalBudgetCents, guestCount, payers };
 }
 
+/**
+ * Guarda los pagos de un gasto. Un pagador que ya no existe (borrado en otra
+ * pestaña) se queda en null en vez de romper la clave foránea.
+ */
 async function insertPayments(tx: postgres.TransactionSql, expenseId: number, payments: Payment[]) {
   if (payments.length === 0) return;
+  const payerIds = new Set((await tx<{ id: number }[]>`select id from expense_payers`).map((p) => p.id));
   const rows = payments.map((p, position) => ({
+    payer_id: p.payerId !== null && payerIds.has(p.payerId) ? p.payerId : null,
     expense_id: expenseId,
     amount_cents: p.amountCents,
     due_date: p.dueDate,
@@ -82,7 +103,7 @@ async function insertPayments(tx: postgres.TransactionSql, expenseId: number, pa
     note: p.note,
     position,
   }));
-  await tx`insert into expense_payments ${tx(rows, "expense_id", "amount_cents", "due_date", "paid", "note", "position")}`;
+  await tx`insert into expense_payments ${tx(rows, "expense_id", "amount_cents", "due_date", "paid", "note", "position", "payer_id")}`;
 }
 
 /**
@@ -172,6 +193,9 @@ export async function importExpenses(incoming: ExpenseInput[], mode: "add" | "re
       idOf.set(key, row.id);
     }
 
+    // Pagadores por nombre: solo los que ya están en la lista (al importar no se crean).
+    const payers = await tx<Payer[]>`select id, name from expense_payers`;
+
     for (const e of fresh) {
       const categoryId = idOf.get(normalizeHeader(e.category ?? "")) ?? null;
       const [row] = await tx<{ id: number }[]>`
@@ -179,7 +203,7 @@ export async function importExpenses(incoming: ExpenseInput[], mode: "add" | "re
         values (${categoryId}, ${e.concept}, ${e.supplier}, ${e.contact}, ${e.notes}, ${e.pricing}, ${e.totalCents}, ${e.unitCents})
         returning id
       `;
-      await insertPayments(tx, row.id, e.payments);
+      await insertPayments(tx, row.id, e.payments.map((p) => ({ ...p, payerId: p.payerId ?? findPayer(payers, p.payerName) })));
     }
     return { added: fresh.length, duplicates, createdCategories: missing.size };
   });
@@ -188,6 +212,8 @@ export async function importExpenses(incoming: ExpenseInput[], mode: "add" | "re
 /** Lo que manda el editor de presupuesto: el total y todas las categorías en su orden. */
 export interface BudgetPlan {
   totalCents: number;
+  /** Pagadores en su orden, con el mismo sistema de claves que las categorías. */
+  payers: Array<{ key: string; name: string }>;
   /** `key` es el id de una categoría que ya existe, o "new-…" para una nueva. */
   categories: Array<{ key: string; name: string; budgetCents: number }>;
 }
@@ -196,7 +222,7 @@ export interface BudgetPlan {
 export async function saveBudget(plan: BudgetPlan): Promise<void> {
   const sql = getDb();
   if (!sql) throw new Error("no-db");
-  if (plan.categories.length > MAX_CATEGORIES) throw new ExpenseLimitError();
+  if (plan.categories.length > MAX_CATEGORIES || plan.payers.length > MAX_PAYERS) throw new ExpenseLimitError();
 
   await sql.begin(async (tx) => {
     await tx`
@@ -221,5 +247,21 @@ export async function saveBudget(plan: BudgetPlan): Promise<void> {
     }
     if (kept.length > 0) await tx`delete from expense_categories where id not in ${tx(kept)}`;
     else await tx`delete from expense_categories`;
+
+    // Pagadores: igual. Al borrar uno, sus pagos quedan sin pagador (on delete set null).
+    const existingPayers = new Set((await tx<{ id: number }[]>`select id from expense_payers`).map((p) => p.id));
+    const keptPayers: number[] = [];
+    for (const [position, payer] of plan.payers.entries()) {
+      const id = Number(payer.key);
+      if (Number.isInteger(id) && existingPayers.has(id)) {
+        await tx`update expense_payers set name = ${payer.name}, position = ${position} where id = ${id}`;
+        keptPayers.push(id);
+      } else {
+        const [row] = await tx<{ id: number }[]>`insert into expense_payers (name, position) values (${payer.name}, ${position}) returning id`;
+        keptPayers.push(row.id);
+      }
+    }
+    if (keptPayers.length > 0) await tx`delete from expense_payers where id not in ${tx(keptPayers)}`;
+    else await tx`delete from expense_payers`;
   });
 }

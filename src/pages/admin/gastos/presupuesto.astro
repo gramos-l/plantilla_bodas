@@ -8,10 +8,14 @@ import { loadExpensesState } from "../../../lib/expensesDb";
 export const prerender = false;
 
 const canSave = getDb() !== null;
-const { categories, expenses, totalBudgetCents, guestCount } = await loadExpensesState();
+const { categories, expenses, totalBudgetCents, guestCount, payers } = await loadExpensesState();
 const committed: Record<number, number> = {};
 for (const e of expenses) {
   if (e.categoryId !== null) committed[e.categoryId] = (committed[e.categoryId] ?? 0) + expenseTotal(e, guestCount);
+}
+const payerUsage: Record<number, number> = {};
+for (const p of expenses.flatMap((e) => e.payments)) {
+  if (p.payerId !== null) payerUsage[p.payerId] = (payerUsage[p.payerId] ?? 0) + 1;
 }
 ---
 
@@ -19,7 +23,7 @@ for (const e of expenses) {
   {!canSave && <p class="border border-line bg-surface text-ink-soft text-sm px-4 py-3 mb-8">Base de datos no configurada: no se puede guardar.</p>}
 
   <p class="text-ink-soft mb-4">
-    Cuánto queréis gastar en total y cuánto le dais a cada categoría. Al lado de cada una sale lo que ya lleváis
+    Cuánto queréis gastar en total, cuánto le dais a cada categoría y quién pone el dinero. Al lado de cada una sale lo que ya lleváis
     en <a href="/admin/gastos/lista" class="underline hover:text-accent">gastos</a>; si se pasa, se marca en rojo.
   </p>
   <p class="text-ink-soft text-sm mb-10">
@@ -27,5 +31,5 @@ for (const e of expenses) {
     sus gastos: quedan en «Sin categoría».
   </p>
 
-  <EditorPresupuesto client:load initialTotalCents={totalBudgetCents} initialCategories={categories} committed={committed} canSave={canSave} />
+  <EditorPresupuesto client:load initialTotalCents={totalBudgetCents} initialCategories={categories} committed={committed} initialPayers={payers} payerUsage={payerUsage} canSave={canSave} />
 </LayoutAdmin>

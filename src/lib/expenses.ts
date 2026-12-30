@@ -11,12 +11,22 @@ export interface ExpenseCategory {
   budgetCents: number;
 }
 
+/** Quien pone dinero: los novios, los padres... Lista editable en Presupuesto. */
+export interface Payer {
+  id: number;
+  name: string;
+}
+
 export interface Payment {
   amountCents: number;
   /** YYYY-MM-DD, o null si no tiene fecha. */
   dueDate: string | null;
   paid: boolean;
   note: string;
+  /** Quién lo pagó (solo en pagos hechos; en los pendientes siempre null). null = sin pagador. */
+  payerId: number | null;
+  /** Solo al importar: el nombre escrito en el Excel, que se busca en la lista de pagadores. */
+  payerName?: string;
 }
 
 export type Pricing = "fixed" | "per_guest";
@@ -41,6 +51,7 @@ export type ExpenseInput = Omit<Expense, "id" | "categoryId"> & { categoryId: nu
 export const MAX_EXPENSES = 1000;
 export const MAX_PAYMENTS = 30;
 export const MAX_CATEGORIES = 50;
+export const MAX_PAYERS = 20;
 /** 10 millones de euros: más que suficiente, y lejos del límite de los números exactos de JavaScript. */
 export const MAX_CENTS = 1_000_000_000;
 const MAX_FIELD = 500;
@@ -260,6 +271,32 @@ export function summarize(
   };
 }
 
+export interface PayerTotal {
+  /** null: pagos hechos sin pagador apuntado. */
+  payer: Payer | null;
+  /** Lo que ha pagado esta persona. */
+  paidCents: number;
+}
+
+/** Cuánto ha pagado cada uno (solo pagos hechos). Es informativo: no hay reparto. */
+export function payerTotals(payers: Payer[], expenses: Expense[]): PayerTotal[] {
+  const known = new Set(payers.map((p) => p.id));
+  const rows = new Map<number | null, PayerTotal>([...payers.map((p): [number, PayerTotal] => [p.id, { payer: p, paidCents: 0 }]), [null, { payer: null, paidCents: 0 }]]);
+  for (const payment of expenses.flatMap((e) => e.payments)) {
+    if (!payment.paid) continue;
+    rows.get(payment.payerId !== null && known.has(payment.payerId) ? payment.payerId : null)!.paidCents += payment.amountCents;
+  }
+  // «Sin pagador» solo si tiene algo.
+  return [...rows.values()].filter((r) => r.payer !== null || r.paidCents > 0);
+}
+
+/** Busca un pagador por nombre (sin tildes ni mayúsculas). Si no está en la lista, null: al importar no se crean pagadores. */
+export function findPayer(payers: Payer[], name: string | undefined): number | null {
+  const key = normalizeHeader(name ?? "");
+  if (!key) return null;
+  return payers.find((p) => normalizeHeader(p.name) === key)?.id ?? null;
+}
+
 // ---------- Validación de lo que llega del navegador ----------
 
 const clean = (value: unknown, max = MAX_FIELD) =>
@@ -284,6 +321,9 @@ export function normalizePayment(raw: unknown): Payment | null {
     dueDate: value.dueDate ? parseDate(value.dueDate) : null,
     paid: value.paid === true,
     note: clean(value.note, 200),
+    // Solo se apunta quién ha pagado: un pago pendiente no lleva pagador.
+    payerId: value.paid === true && Number.isInteger(value.payerId) && (value.payerId as number) > 0 ? (value.payerId as number) : null,
+    payerName: clean(value.payerName, 80),
   };
 }
 
@@ -311,7 +351,7 @@ export function normalizeExpenseInput(raw: unknown): ExpenseInput | null {
 
 // ---------- Excel ----------
 
-type Column = "category" | "concept" | "supplier" | "contact" | "total" | "unit" | "paid" | "nextAmount" | "nextDate" | "notes" | "pending";
+type Column = "category" | "concept" | "supplier" | "contact" | "total" | "unit" | "paid" | "paidBy" | "nextAmount" | "nextDate" | "notes" | "pending";
 
 /**
  * Columnas del modelo y del Excel exportado. «Pendiente» solo sale al exportar
@@ -326,6 +366,7 @@ export const EXPENSE_COLUMNS: Array<{ key: Column; title: string; aliases: strin
   { key: "total", title: "Importe total", aliases: ["importe total", "importe", "total", "precio", "coste", "presupuesto"], example: "2.400" },
   { key: "unit", title: "Precio por invitado", aliases: ["precio por invitado", "por invitado", "precio por persona", "por persona", "precio cubierto", "cubierto"], example: "" },
   { key: "paid", title: "Pagado", aliases: ["pagado", "ya pagado", "abonado", "senal"], example: "600" },
+  { key: "paidBy", title: "Pagado por", aliases: ["pagado por", "pagador", "quien pago", "lo pago", "quien ha pagado"], example: "Novia" },
   { key: "pending", title: "Pendiente", aliases: ["pendiente", "falta", "queda"], example: "", exportOnly: true },
   { key: "nextAmount", title: "Próximo pago", aliases: ["proximo pago", "siguiente pago", "importe proximo pago"], example: "1.800" },
   { key: "nextDate", title: "Fecha próximo pago", aliases: ["fecha proximo pago", "fecha", "vencimiento", "fecha de pago"], example: "15/05/2027" },
@@ -393,8 +434,8 @@ export function parseExpenseRows(rows: string[][]): ParsedExpenses {
     if (bad) badAmountRows.push(rowNumber);
 
     const payments: Payment[] = [];
-    if (paid > 0) payments.push({ amountCents: paid, dueDate: null, paid: true, note: "Importado" });
-    if (nextAmount > 0) payments.push({ amountCents: nextAmount, dueDate: parseDate(get(row, "nextDate")), paid: false, note: "" });
+    if (paid > 0) payments.push({ amountCents: paid, dueDate: null, paid: true, note: "Importado", payerId: null, payerName: clean(get(row, "paidBy"), 80) });
+    if (nextAmount > 0) payments.push({ amountCents: nextAmount, dueDate: parseDate(get(row, "nextDate")), paid: false, note: "", payerId: null, payerName: "" });
 
     expenses.push({
       categoryId: null,
@@ -439,12 +480,19 @@ export function expenseTemplateSheet(): { header: string[]; rows: string[][] } {
   return { header: EXPENSE_COLUMNS.filter((c) => !c.exportOnly).map((c) => c.title), rows: [EXPENSE_COLUMNS.filter((c) => !c.exportOnly).map((c) => c.example)] };
 }
 
-export function expenseSheet(categories: ExpenseCategory[], expenses: Expense[], guestCount: number): { header: string[]; rows: string[][] } {
+export function expenseSheet(categories: ExpenseCategory[], expenses: Expense[], guestCount: number, payers: Payer[] = []): { header: string[]; rows: string[][] } {
   const name = new Map(categories.map((c) => [c.id, c.name]));
+  const payerName = new Map(payers.map((p) => [p.id, p.name]));
+  /** Quién pagó lo ya pagado: un nombre, o varios separados por comas (al volver a importar, varios = sin pagador). */
+  const paidBy = (e: Expense) =>
+    [...new Set(e.payments.filter((p) => p.paid && p.payerId !== null).map((p) => payerName.get(p.payerId!) ?? ""))].filter(Boolean).join(", ");
   return {
     header: EXPENSE_COLUMNS.map((c) => c.title),
     rows: expenses.map((e) => {
       const status = expenseStatus(e, guestCount);
+      // El próximo pago pendiente: el de fecha más próxima o, si ninguno tiene fecha, el primero
+      // sin fecha (si no, un pago pendiente sin fecha no saldría en el Excel y se perdería al volver a subirlo).
+      const next = status.next ?? e.payments.find((p) => !p.paid) ?? null;
       const values: Record<Column, string> = {
         category: e.categoryId === null ? "" : (name.get(e.categoryId) ?? ""),
         concept: e.concept,
@@ -455,9 +503,10 @@ export function expenseSheet(categories: ExpenseCategory[], expenses: Expense[],
         total: sheetMoney(status.totalCents),
         unit: e.pricing === "per_guest" ? sheetMoney(e.unitCents) : "",
         paid: sheetMoney(status.paidCents),
+        paidBy: paidBy(e),
         pending: sheetMoney(status.pendingCents),
-        nextAmount: status.next ? sheetMoney(status.next.amountCents) : "",
-        nextDate: status.next ? formatDate(status.next.dueDate) : "",
+        nextAmount: next ? sheetMoney(next.amountCents) : "",
+        nextDate: next ? formatDate(next.dueDate) : "",
         notes: e.notes,
       };
       return EXPENSE_COLUMNS.map((c) => values[c.key]);

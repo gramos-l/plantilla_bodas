@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
-import { MAX_CATEGORIES, TYPICAL_CATEGORIES, centsToInput, expenseTotal, formatMoney, parseMoney, type Expense, type ExpenseCategory } from "../lib/expenses";
+import { MAX_CATEGORIES, MAX_PAYERS, TYPICAL_CATEGORIES, centsToInput, expenseTotal, formatMoney, parseMoney, type Expense, type ExpenseCategory, type Payer } from "../lib/expenses";
 
-// Editor de /admin/gastos/presupuesto: el presupuesto total y las categorías
-// (nombre, presupuesto, orden). Se guarda todo junto con «Guardar».
+// Editor de /admin/gastos/presupuesto: el presupuesto total, las categorías
+// (nombre, presupuesto, orden) y la lista de pagadores. Se guarda todo junto
+// con «Guardar».
 
 interface Props {
   initialTotalCents: number;
   initialCategories: ExpenseCategory[];
   /** Lo ya comprometido en gastos, por id de categoría: para ver si el presupuesto se queda corto. */
   committed: Record<number, number>;
+  initialPayers: Payer[];
+  /** Pagos apuntados a cada pagador, por id: para avisar antes de quitarlo. */
+  payerUsage: Record<number, number>;
   canSave: boolean;
 }
 
@@ -24,7 +28,11 @@ const toDraft = (categories: ExpenseCategory[]): DraftCategory[] =>
 const inputClass = "border border-line bg-paper px-3 py-2 text-sm text-ink";
 const moneyClass = `${inputClass} w-32 text-right tabular-nums`;
 
-export default function EditorPresupuesto({ initialTotalCents, initialCategories, committed: initialCommitted, canSave }: Props) {
+const payersToDraft = (payers: Payer[]) => payers.map((p) => ({ key: String(p.id), name: p.name }));
+
+export default function EditorPresupuesto({ initialTotalCents, initialCategories, committed: initialCommitted, initialPayers, payerUsage: initialUsage, canSave }: Props) {
+  const [payers, setPayers] = useState(payersToDraft(initialPayers));
+  const [payerUsage, setPayerUsage] = useState(initialUsage);
   const [total, setTotal] = useState(centsToInput(initialTotalCents));
   const [categories, setCategories] = useState<DraftCategory[]>(toDraft(initialCategories));
   const [committed, setCommitted] = useState(initialCommitted);
@@ -84,6 +92,32 @@ export default function EditorPresupuesto({ initialTotalCents, initialCategories
     change();
   };
 
+  const updatePayer = (key: string, name: string) => {
+    setPayers((all) => all.map((p) => (p.key === key ? { ...p, name } : p)));
+    change();
+  };
+
+  const removePayer = (payer: { key: string; name: string }) => {
+    const used = payerUsage[Number(payer.key)] ?? 0;
+    if (used > 0 && !window.confirm(`«${payer.name}» tiene ${used} ${used === 1 ? "pago apuntado" : "pagos apuntados"}. Al guardar se quedarán sin pagador. ¿Quitarlo?`)) return;
+    setPayers((all) => all.filter((p) => p.key !== payer.key));
+    change();
+  };
+
+  const movePayer = (index: number, delta: number) => {
+    setPayers((all) => {
+      const target = index + delta;
+      if (target < 0 || target >= all.length) return all;
+      const copy = [...all];
+      [copy[index], copy[target]] = [copy[target], copy[index]];
+      return copy;
+    });
+    change();
+  };
+
+  // Un pagador sin nombre no se puede guardar (el servidor lo descartaría sin avisar).
+  const emptyPayer = payers.some((p) => !p.name.trim());
+
   async function save() {
     setBusy(true);
     setStatus(null);
@@ -94,6 +128,7 @@ export default function EditorPresupuesto({ initialTotalCents, initialCategories
         body: JSON.stringify({
           totalCents: totalCents,
           categories: categories.map((c) => ({ key: c.key, name: c.name, budgetCents: parseMoney(c.budget) ?? 0 })),
+          payers,
         }),
       });
       const data = await response.json().catch(() => ({}));
@@ -108,6 +143,10 @@ export default function EditorPresupuesto({ initialTotalCents, initialCategories
         if (e.categoryId !== null) byCategory[e.categoryId] = (byCategory[e.categoryId] ?? 0) + expenseTotal(e, data.guestCount);
       }
       setCommitted(byCategory);
+      setPayers(payersToDraft(data.payers));
+      const usage: Record<number, number> = {};
+      for (const e of data.expenses as Expense[]) for (const p of e.payments) if (p.payerId !== null) usage[p.payerId] = (usage[p.payerId] ?? 0) + 1;
+      setPayerUsage(usage);
       setDirty(false);
       setStatus({ kind: "ok", text: data.message });
     } catch {
@@ -198,17 +237,63 @@ export default function EditorPresupuesto({ initialTotalCents, initialCategories
         </button>
       </section>
 
+      <section className="flex flex-col gap-3">
+        <h2 className="font-display italic text-xl">Quién ha pagado</h2>
+        <p className="text-sm text-ink-soft">
+          Las personas que ponen dinero. En cada pago hecho de <a href="/admin/gastos/lista" className="underline hover:text-accent">Gastos y pagos</a> se
+          elige quién lo pagó, o se deja sin pagador.
+        </p>
+        <ul className="flex flex-col gap-2">
+          {payers.map((payer, index) => (
+            <li key={payer.key} className="border border-line bg-surface/50 p-3 flex flex-wrap items-center gap-2">
+              <input
+                className={`${inputClass} flex-1 min-w-[10rem] ${payer.name.trim() ? "" : "border-accent"}`}
+                value={payer.name}
+                maxLength={80}
+                placeholder="Nombre"
+                aria-label="Nombre del pagador"
+                onChange={(e) => updatePayer(payer.key, e.target.value)}
+              />
+              <span className="text-xs text-ink-soft w-28 text-right">
+                {(() => {
+                  const used = payerUsage[Number(payer.key)] ?? 0;
+                  return used === 0 ? "Sin pagos" : used === 1 ? "1 pago" : `${used} pagos`;
+                })()}
+              </span>
+              <div className="flex gap-1">
+                <button type="button" className="admin-small-btn" aria-label="Subir" disabled={index === 0} onClick={() => movePayer(index, -1)}>↑</button>
+                <button type="button" className="admin-small-btn" aria-label="Bajar" disabled={index === payers.length - 1} onClick={() => movePayer(index, 1)}>↓</button>
+                <button type="button" className="admin-small-btn" onClick={() => removePayer(payer)}>Quitar</button>
+              </div>
+            </li>
+          ))}
+          {payers.length === 0 && <li className="text-sm text-ink-soft">Nadie en la lista: los pagos irán sin pagador.</li>}
+        </ul>
+        <button
+          type="button"
+          className="admin-small-btn self-start"
+          disabled={payers.length >= MAX_PAYERS}
+          onClick={() => {
+            setPayers((all) => [...all, { key: `new-${Date.now().toString(36)}`, name: "" }]);
+            change();
+          }}
+        >
+          + Añadir pagador
+        </button>
+      </section>
+
       <div className="sticky bottom-0 bg-paper py-4 border-t border-line flex flex-wrap items-center gap-4">
         <button
           type="button"
           className="border border-accent text-accent uppercase text-xs tracking-wider px-6 py-3 hover:bg-accent hover:text-surface transition-colors disabled:opacity-40"
-          disabled={!canSave || busy || !dirty || anyInvalid}
+          disabled={!canSave || busy || !dirty || anyInvalid || emptyPayer}
           onClick={save}
         >
           {busy ? "Guardando…" : "Guardar"}
         </button>
         {anyInvalid && <span className="text-xs text-accent">Hay un importe que no se entiende (marcado en rojo). Escribidlo como 1500 o 1.500,50.</span>}
-        {dirty && !busy && !anyInvalid && <span className="text-xs text-ink-soft">Hay cambios sin guardar.</span>}
+        {emptyPayer && <span className="text-xs text-accent">Hay un pagador sin nombre: escribidlo o quitadlo.</span>}
+        {dirty && !busy && !anyInvalid && !emptyPayer && <span className="text-xs text-ink-soft">Hay cambios sin guardar.</span>}
         {status && (
           <span className={`text-sm ${status.kind === "ok" ? "text-accent" : "text-ink"}`} role={status.kind === "ok" ? "status" : "alert"}>
             {status.text}

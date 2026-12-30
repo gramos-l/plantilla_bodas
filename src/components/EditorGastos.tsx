@@ -5,14 +5,17 @@ import {
   centsToInput,
   expenseStatus,
   expensesWithoutDuplicates,
+  findPayer,
   formatDate,
   formatMoney,
   parseMoney,
+  payerTotals,
   summarize,
   todayInMadrid,
   type Expense,
   type ExpenseCategory,
   type ParsedExpenses,
+  type Payer,
   type Pricing,
 } from "../lib/expenses";
 
@@ -26,6 +29,7 @@ interface State {
   expenses: Expense[];
   totalBudgetCents: number;
   guestCount: number;
+  payers: Payer[];
 }
 
 interface Props {
@@ -43,7 +47,7 @@ interface Draft {
   pricing: Pricing;
   total: string;
   unit: string;
-  payments: Array<{ amount: string; dueDate: string; paid: boolean; note: string }>;
+  payments: Array<{ amount: string; dueDate: string; paid: boolean; note: string; payerId: number | null }>;
 }
 
 const toDraft = (e: Expense): Draft => ({
@@ -55,7 +59,7 @@ const toDraft = (e: Expense): Draft => ({
   pricing: e.pricing,
   total: centsToInput(e.totalCents),
   unit: centsToInput(e.unitCents),
-  payments: e.payments.map((p) => ({ amount: centsToInput(p.amountCents), dueDate: p.dueDate ?? "", paid: p.paid, note: p.note })),
+  payments: e.payments.map((p) => ({ amount: centsToInput(p.amountCents), dueDate: p.dueDate ?? "", paid: p.paid, note: p.note, payerId: p.paid ? p.payerId : null })),
 });
 
 const emptyDraft = (categoryId: number | null): Draft => ({
@@ -82,7 +86,7 @@ const draftAsExpense = (d: Draft): Expense => ({
   totalCents: parseMoney(d.total) ?? 0,
   unitCents: parseMoney(d.unit) ?? 0,
   payments: d.payments
-    .map((p) => ({ amountCents: parseMoney(p.amount) ?? 0, dueDate: p.dueDate || null, paid: p.paid, note: p.note }))
+    .map((p) => ({ amountCents: parseMoney(p.amount) ?? 0, dueDate: p.dueDate || null, paid: p.paid, note: p.note, payerId: p.payerId }))
     .filter((p) => p.amountCents > 0),
 });
 
@@ -111,6 +115,10 @@ export default function EditorGastos({ initial, canSave }: Props) {
     [state, today],
   );
   const categoryName = useMemo(() => new Map(state.categories.map((c) => [c.id, c.name])), [state.categories]);
+  const payerName = useMemo(() => new Map(state.payers.map((p) => [p.id, p.name])), [state.payers]);
+  const byPayer = useMemo(() => payerTotals(state.payers, state.expenses), [state]);
+  /** Nombres de quienes han pagado lo ya pagado de un gasto. */
+  const paidByNames = (e: Expense) => [...new Set(e.payments.filter((p) => p.paid && p.payerId !== null).map((p) => payerName.get(p.payerId!)).filter(Boolean))].join(", ");
 
   const matches = (e: Expense) => {
     if (onlyPending && expenseStatus(e, state.guestCount).pendingCents === 0) return false;
@@ -129,7 +137,7 @@ export default function EditorGastos({ initial, canSave }: Props) {
         setStatus({ kind: "error", text: data.error ?? "No se ha podido guardar." });
         return false;
       }
-      setState({ categories: data.categories, expenses: data.expenses, totalBudgetCents: data.totalBudgetCents, guestCount: data.guestCount });
+      setState({ categories: data.categories, expenses: data.expenses, totalBudgetCents: data.totalBudgetCents, guestCount: data.guestCount, payers: data.payers });
       setStatus({ kind: "ok", text: data.message });
       return true;
     } catch {
@@ -235,9 +243,24 @@ export default function EditorGastos({ initial, canSave }: Props) {
             <span className="text-sm text-ink-soft">€</span>
             <input type="date" className={`${inputClass} py-1.5`} value={payment.dueDate} aria-label={`Fecha del pago ${index + 1}`} onChange={(e) => setPayment(index, { dueDate: e.target.value })} />
             <label className="flex items-center gap-1.5 text-sm">
-              <input type="checkbox" checked={payment.paid} onChange={(e) => setPayment(index, { paid: e.target.checked })} />
+              {/* Al desmarcar, fuera el pagador: solo se apunta quién ha pagado. */}
+              <input type="checkbox" checked={payment.paid} onChange={(e) => setPayment(index, e.target.checked ? { paid: true } : { paid: false, payerId: null })} />
               Pagado
             </label>
+            {payment.paid && (
+              <label className="flex items-center gap-1.5 text-xs text-ink-soft">
+                pagó
+                <select
+                  className={`${inputClass} py-1.5`}
+                  value={payment.payerId ?? ""}
+                  aria-label={`Quién pagó el pago ${index + 1}`}
+                  onChange={(e) => setPayment(index, { payerId: e.target.value ? Number(e.target.value) : null })}
+                >
+                  <option value="">Sin pagador</option>
+                  {state.payers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </label>
+            )}
             <input className={`${inputClass} flex-1 min-w-[8rem] py-1.5`} placeholder="Señal, segundo pago…" value={payment.note} maxLength={200} aria-label={`Nota del pago ${index + 1}`} onChange={(e) => setPayment(index, { note: e.target.value })} />
             <button type="button" className="admin-small-btn" aria-label={`Quitar el pago ${index + 1}`} onClick={() => setDraft((d) => ({ ...d, payments: d.payments.filter((_, i) => i !== index) }))}>
               ×
@@ -245,7 +268,7 @@ export default function EditorGastos({ initial, canSave }: Props) {
           </div>
         ))}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="admin-small-btn" disabled={draft.payments.length >= MAX_PAYMENTS} onClick={() => setDraft((d) => ({ ...d, payments: [...d.payments, { amount: "", dueDate: "", paid: false, note: "" }] }))}>
+          <button type="button" className="admin-small-btn" disabled={draft.payments.length >= MAX_PAYMENTS} onClick={() => setDraft((d) => ({ ...d, payments: [...d.payments, { amount: "", dueDate: "", paid: false, note: "", payerId: null }] }))}>
             + Añadir pago
           </button>
           {draftStatus.unscheduledCents > 0 && (
@@ -253,7 +276,7 @@ export default function EditorGastos({ initial, canSave }: Props) {
               type="button"
               className="admin-small-btn"
               disabled={draft.payments.length >= MAX_PAYMENTS}
-              onClick={() => setDraft((d) => ({ ...d, payments: [...d.payments, { amount: centsToInput(draftStatus.unscheduledCents), dueDate: "", paid: false, note: "Resto" }] }))}
+              onClick={() => setDraft((d) => ({ ...d, payments: [...d.payments, { amount: centsToInput(draftStatus.unscheduledCents), dueDate: "", paid: false, note: "Resto", payerId: null }] }))}
             >
               + Pago por lo que falta ({formatMoney(draftStatus.unscheduledCents)})
             </button>
@@ -316,6 +339,10 @@ export default function EditorGastos({ initial, canSave }: Props) {
 
   const existingForDuplicates = state.expenses.map((e) => ({ category: e.categoryId === null ? "" : (categoryName.get(e.categoryId) ?? ""), concept: e.concept }));
   const duplicates = preview ? expensesWithoutDuplicates(preview.expenses, existingForDuplicates).duplicates : 0;
+  // Pagadores escritos en el Excel que no están en la lista: esos pagos se quedarán sin pagador.
+  const unknownPayers = preview
+    ? [...new Set(preview.expenses.flatMap((e) => e.payments.map((p) => p.payerName ?? "")).filter((n) => n && findPayer(state.payers, n) === null))]
+    : [];
 
   // ---------- Página ----------
 
@@ -340,6 +367,18 @@ export default function EditorGastos({ initial, canSave }: Props) {
           </div>
         ))}
       </dl>
+      {byPayer.some((r) => r.paidCents > 0) && (
+        <p className="-mt-5 text-xs text-ink-soft tabular-nums">
+          {byPayer.map((r, i) => (
+            <span key={r.payer?.id ?? "none"}>
+              {i > 0 && " · "}
+              <span className="text-ink">{r.payer?.name ?? "Sin pagador"}</span> ha pagado {formatMoney(r.paidCents)}
+            </span>
+          ))}
+          {" · "}
+          <a href="/admin/gastos/resumen" className="underline hover:text-accent">ver resumen</a>
+        </p>
+      )}
 
       {/* ---------- Importar ---------- */}
       <details className="border border-line bg-surface/50 p-5" open={state.expenses.length === 0}>
@@ -376,6 +415,12 @@ export default function EditorGastos({ initial, canSave }: Props) {
               </p>
               {preview.ignoredColumns.length > 0 && <p className="text-xs text-ink-soft">Columnas que no se usan: {preview.ignoredColumns.join(", ")}.</p>}
               {preview.skippedRows.length > 0 && <p className="text-xs text-ink-soft">Sin concepto, no se importan: filas {preview.skippedRows.slice(0, 15).join(", ")}.</p>}
+              {unknownPayers.length > 0 && (
+                <p className="text-xs text-accent">
+                  Pagadores que no están en la lista: {unknownPayers.join(", ")}. Esos pagos se quedarán sin pagador; si son personas nuevas,
+                  añadidlas antes en <a href="/admin/gastos/presupuesto" className="underline">Presupuesto</a>.
+                </p>
+              )}
               {preview.badAmountRows.length > 0 && (
                 <p className="text-xs text-accent">Importes que no se entienden (se ponen a 0): filas {preview.badAmountRows.slice(0, 15).join(", ")}. Revisadlas en el Excel.</p>
               )}
@@ -481,9 +526,9 @@ export default function EditorGastos({ initial, canSave }: Props) {
                       </p>
                       <p className="text-xs text-ink-soft">
                         {s.pendingCents === 0 && s.totalCents > 0 ? (
-                          <span className="text-accent">Pagado</span>
+                          <span className="text-accent">Pagado{paidByNames(expense) && ` (${paidByNames(expense)})`}</span>
                         ) : (
-                          <>Pagado {formatMoney(s.paidCents)} · falta {formatMoney(s.pendingCents)}</>
+                          <>Pagado {formatMoney(s.paidCents)}{paidByNames(expense) && ` (${paidByNames(expense)})`} · falta {formatMoney(s.pendingCents)}</>
                         )}
                       </p>
                       {s.next && (

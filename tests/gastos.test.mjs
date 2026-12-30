@@ -29,7 +29,7 @@ const expense = (over = {}) => ({
   payments: [],
   ...over,
 });
-const pay = (amountCents, paid, dueDate = null) => ({ amountCents, dueDate, paid, note: "" });
+const pay = (amountCents, paid, dueDate = null, payerId = null) => ({ amountCents, dueDate, paid, note: "", payerId });
 
 test("importes: formato español, el de Excel, miles con punto, € y errores", () => {
   const cases = {
@@ -153,8 +153,8 @@ test("importar: títulos con otro nombre, pagado y próximo pago, por invitado, 
   assert.equal(finca.supplier, "Finca El Roble");
   assert.equal(finca.totalCents, 600000);
   assert.deepEqual(finca.payments, [
-    { amountCents: 150000, dueDate: null, paid: true, note: "Importado" },
-    { amountCents: 200000, dueDate: "2027-05-15", paid: false, note: "" },
+    { amountCents: 150000, dueDate: null, paid: true, note: "Importado", payerId: null, payerName: "" },
+    { amountCents: 200000, dueDate: "2027-05-15", paid: false, note: "", payerId: null, payerName: "" },
   ]);
   assert.equal(menu.pricing, "per_guest");
   assert.equal(menu.unitCents, 9550);
@@ -187,7 +187,7 @@ test("exportar y volver a subir: mismo total, pagado y próximo pago; el de por 
   assert.equal(alquiler.category, "Finca");
   assert.equal(alquiler.totalCents, 600050);
   assert.equal(alquiler.payments[0].amountCents, 150000, "los pagos hechos se juntan en «Pagado»");
-  assert.deepEqual(alquiler.payments[1], { amountCents: 200000, dueDate: "2027-05-15", paid: false, note: "" });
+  assert.deepEqual(alquiler.payments[1], { amountCents: 200000, dueDate: "2027-05-15", paid: false, note: "", payerId: null, payerName: "" });
   assert.equal(menu.pricing, "per_guest");
   assert.equal(menu.unitCents, 9550);
 });
@@ -209,16 +209,80 @@ test("datos del navegador: sin concepto, importes y pagos raros", () => {
     pricing: "otro",
     totalCents: 150000.5,
     unitCents: "95,5",
-    payments: [{ amountCents: 0 }, { amountCents: 5000, dueDate: "31/02/2027", paid: "true" }, "x", { amountCents: 2000, dueDate: "2027-01-01", paid: true }],
+    payments: [{ amountCents: 0 }, { amountCents: 5000, dueDate: "31/02/2027", paid: "true", payerId: "3" }, "x", { amountCents: 2000, dueDate: "2027-01-01", paid: true, payerId: 7 }],
   });
   assert.equal(e.categoryId, null);
   assert.equal(e.pricing, "fixed");
   assert.equal(e.totalCents, 0, "un número que no es entero de céntimos no vale");
   assert.equal(e.unitCents, 9550, "un texto sí se interpreta");
   assert.deepEqual(e.payments, [
-    { amountCents: 5000, dueDate: null, paid: false, note: "" },
-    { amountCents: 2000, dueDate: "2027-01-01", paid: true, note: "" },
+    { amountCents: 5000, dueDate: null, paid: false, note: "", payerId: null, payerName: "" }, // pendiente: sin pagador
+    { amountCents: 2000, dueDate: "2027-01-01", paid: true, note: "", payerId: 7, payerName: "" },
   ]);
   assert.equal(E.toCents(-5), 0);
   assert.equal(E.toCents(E.MAX_CENTS + 1), 0);
+});
+
+test("quién ha pagado: solo pagos hechos, con los que no tienen pagador aparte", () => {
+  const payers = [
+    { id: 1, name: "Novia" },
+    { id: 2, name: "Novio" },
+    { id: 3, name: "Padres novia" },
+  ];
+  const list = [
+    expense({ totalCents: 600000, payments: [pay(150000, true, null, 1), pay(150000, true, null, 2), pay(300000, false, "2027-05-01")] }),
+    expense({ totalCents: 200000, payments: [pay(50000, true), pay(100000, true, null, 99)] }), // sin pagador y uno borrado
+  ];
+  const rows = E.payerTotals(payers, list);
+  assert.deepEqual(Object.fromEntries(rows.map((r) => [r.payer?.name ?? "sin", r.paidCents])), {
+    Novia: 150000,
+    Novio: 150000,
+    "Padres novia": 0,
+    sin: 150000,
+  });
+  assert.equal(rows.at(-1).payer, null, "«Sin pagador» va el último");
+  assert.equal(E.payerTotals(payers, []).some((r) => r.payer === null), false, "y solo si tiene algo");
+});
+
+test("un pago pendiente no lleva pagador, aunque llegue uno", () => {
+  assert.equal(E.normalizePayment({ amountCents: 1000, paid: false, payerId: 2 }).payerId, null);
+  assert.equal(E.normalizePayment({ amountCents: 1000, paid: true, payerId: 2 }).payerId, 2);
+});
+
+test("pagadores por nombre: sin tildes ni mayúsculas, y los desconocidos no se crean", () => {
+  const payers = [{ id: 1, name: "Novia" }, { id: 2, name: "Padres del novio" }];
+  assert.equal(E.findPayer(payers, "NOVIA"), 1);
+  assert.equal(E.findPayer(payers, " padres del  novio "), 2);
+  assert.equal(E.findPayer(payers, "Nvia"), null);
+  assert.equal(E.findPayer(payers, "Novia, Padres del novio"), null, "varios nombres: sin pagador");
+  assert.equal(E.findPayer(payers, ""), null);
+});
+
+test("Excel con pagadores: importar «Pagado por», exportar y volver a leer", () => {
+  const parsed = E.parseExpenseRows([
+    ["Concepto", "Pagado", "Pagado por", "Próximo pago"],
+    ["Finca", "1.000", "Novia", "2.000"],
+  ]);
+  assert.deepEqual(parsed.expenses[0].payments.map((p) => [p.paid, p.payerName]), [[true, "Novia"], [false, ""]]);
+
+  const payers = [{ id: 1, name: "Novia" }, { id: 2, name: "Novio" }];
+  const list = [
+    expense({ id: 1, concept: "Uno", totalCents: 300000, payments: [pay(100000, true, null, 1), pay(200000, false, "2027-05-01")] }),
+    expense({ id: 2, concept: "Dos", totalCents: 300000, payments: [pay(100000, true, null, 1), pay(100000, true, null, 2)] }),
+  ];
+  const sheet = E.expenseSheet([], list, 0, payers);
+  assert.ok(!sheet.header.some((t) => /toca/i.test(t)), "no hay columna de a quién le toca");
+  const col = (title) => sheet.header.indexOf(title);
+  assert.equal(sheet.rows[0][col("Pagado por")], "Novia");
+  assert.equal(sheet.rows[1][col("Pagado por")], "Novia, Novio", "varios: separados por comas");
+
+  const back = E.parseExpenseRows(R.readXlsx(X.buildXlsx("Gastos", sheet.header, sheet.rows))).expenses;
+  assert.equal(E.findPayer(payers, back[0].payments[0].payerName), 1);
+  assert.equal(E.findPayer(payers, back[1].payments[0].payerName), null, "al volver a subir, «varios» queda sin pagador");
+});
+
+test("exportar: un pago pendiente sin fecha también sale como «Próximo pago» (no se pierde al volver a subir)", () => {
+  const sheet = E.expenseSheet([], [expense({ concept: "Fotos", totalCents: 240000, payments: [pay(60000, true), pay(180000, false)] })], 0);
+  const back = E.parseExpenseRows(R.readXlsx(X.buildXlsx("Gastos", sheet.header, sheet.rows))).expenses[0];
+  assert.deepEqual(back.payments.map((p) => [p.amountCents, p.paid, p.dueDate]), [[60000, true, null], [180000, false, null]]);
 });

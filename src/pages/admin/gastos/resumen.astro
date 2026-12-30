@@ -1,13 +1,13 @@
 ---
 import LayoutAdmin from "../../../layouts/LayoutAdmin.astro";
 import { getDb } from "../../../lib/db";
-import { expenseTotal, formatDate, formatMoney, summarize } from "../../../lib/expenses";
+import { expenseTotal, formatDate, formatMoney, payerTotals, summarize } from "../../../lib/expenses";
 import { loadExpensesState } from "../../../lib/expensesDb";
 
 export const prerender = false;
 
 // Solo lectura: se calcula en el servidor, sin JavaScript en el navegador.
-const { categories, expenses, totalBudgetCents, guestCount } = await loadExpensesState();
+const { categories, expenses, totalBudgetCents, guestCount, payers } = await loadExpensesState();
 const s = summarize(categories, expenses, guestCount, totalBudgetCents);
 
 // Barra de cada categoría: pagado y comprometido sobre el máximo entre presupuesto y comprometido.
@@ -17,6 +17,8 @@ const overdue = s.upcoming.filter((u) => u.overdue);
 const upcoming = s.upcoming.filter((u) => !u.overdue).slice(0, 10);
 const categoryName = new Map(categories.map((c) => [c.id, c.name]));
 const leftCents = s.totalBudgetCents - s.committedCents;
+const byPayer = payerTotals(payers, expenses);
+const paidByAnyone = byPayer.reduce((sum, r) => sum + r.paidCents, 0);
 ---
 
 <LayoutAdmin title="Resumen de gastos">
@@ -90,6 +92,31 @@ const leftCents = s.totalBudgetCents - s.committedCents;
               </span>
               <span class="tabular-nums">
                 {formatMoney(payment.amountCents)} <span class="text-ink-soft">· {formatDate(payment.dueDate)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </section>
+
+  <section class="mb-10">
+    <h2 class="font-display italic text-xl mb-1">Quién ha pagado</h2>
+    <p class="text-xs text-ink-soft mb-4">
+      Lo que ha pagado cada uno hasta ahora. Los pagadores se editan
+      en <a href="/admin/gastos/presupuesto" class="underline hover:text-accent">Presupuesto</a>.
+    </p>
+    {
+      paidByAnyone === 0 ? (
+        <p class="text-sm text-ink-soft">Todavía no hay pagos hechos.</p>
+      ) : (
+        <ul class="border border-line divide-y divide-line text-sm tabular-nums">
+          {byPayer.map((r) => (
+            <li class="flex justify-between gap-3 px-4 py-2">
+              <span class:list={[r.payer ? "text-ink" : "text-ink-soft italic"]}>{r.payer?.name ?? "Sin pagador"}</span>
+              <span>
+                {formatMoney(r.paidCents)}
+                <span class="text-ink-soft text-xs"> · {Math.round((r.paidCents / paidByAnyone) * 100)} %</span>
               </span>
             </li>
           ))}
